@@ -519,7 +519,7 @@
   "signIn.local.option.create": "使用浏览器钱包",
   "signIn.local.or": "或",
   "signIn.logoAlt": "Work Address",
-  "signIn.meta": "使用 Google 或浏览器钱包登录 Work Address，记录时间、分享报告并向客户开具发票。",
+  "signIn.meta": "登录 Work Address，记录人员和 AI 智能体的工时、分享报告并创建发票。",
   "signIn.title": "登录",
   "ui.datePicker.calendar": "日历",
   "ui.datePicker.cancel": "取消",

@@ -519,7 +519,7 @@
   "signIn.local.option.create": "ブラウザウォレットを使う",
   "signIn.local.or": "または",
   "signIn.logoAlt": "Work Address",
-  "signIn.meta": "Google またはブラウザウォレットで Work Address にサインインし、時間の記録、レポートの共有、クライアントへの請求を行います。",
+  "signIn.meta": "Work Address にサインインして、人とAIエージェントの作業時間を記録し、レポートの共有や請求書の作成ができます。",
   "signIn.title": "ログイン",
   "ui.datePicker.calendar": "カレンダー",
   "ui.datePicker.cancel": "キャンセル",
