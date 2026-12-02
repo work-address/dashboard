@@ -41,6 +41,12 @@ export type MockUser = {
   premium: boolean
   /** Who an owner past the free plan's workers keeps recording, by id. */
   keptWorkers?: string[]
+  /**
+   * The profile email a wallet account has proved its own, which summary
+   * emails need. The demo's own account opens with its email confirmed; a
+   * changed email is a new one, and is not.
+   */
+  confirmedEmail?: string | null
 }
 
 export type MockProject = {
@@ -221,6 +227,11 @@ export type Db = {
    * so a switch to Premium can bring it back.
    */
   hidden: { times: MockTime[]; runs: MockRun[] }
+  /**
+   * When each account last sent itself a test summary email, in epoch
+   * milliseconds: one a minute, as on the API. Not kept across reloads.
+   */
+  summaryTestAt: Record<string, number>
 }
 
 type WorldShape = {
@@ -501,6 +512,9 @@ export function buildDb(settings: DemoSettings, now: number): Db {
     today,
   )
 
+  // Sample state for the Settings tab: the visitor's email is confirmed.
+  me.confirmedEmail = me.email
+
   return {
     meId: me.id,
     users: [me, ...owners, ...workers, ...viewers],
@@ -512,6 +526,7 @@ export function buildDb(settings: DemoSettings, now: number): Db {
     credentials: [],
     reports: [],
     hidden: { times: [], runs: [] },
+    summaryTestAt: {},
   }
 }
 

@@ -59,6 +59,11 @@ import {
   type StatisticsQuery,
 } from './statistics'
 import { demoDb, removeRows, saveRow } from './store'
+import {
+  sendSummaryTest,
+  summaryEmailState,
+  summaryTestRetryAfter,
+} from './summary-emails'
 import { ownAgents, teamOf } from './team'
 
 import type { Db, MockInvoice, MockProject, MockTime, MockUser } from './db'
@@ -161,7 +166,9 @@ function route(
             message: error.message,
             // The name the API gives a missing record: it is what the pages
             // tell "not found" from "failed" by (getLoadFailureKind).
-            name: error.status === 404 ? 'NotFoundError' : 'DemoError',
+            name:
+              error.apiName ??
+              (error.status === 404 ? 'NotFoundError' : 'DemoError'),
             ...(error.reason ? { reason: error.reason } : {}),
           },
           { status: error.status },
@@ -1042,6 +1049,26 @@ export const handlers: HttpHandler[] = [
     const invoice = issueInvoice(db, meId, project!, reportPeriod(report))!
     saveRow('reports', { ...report, invoiceId: invoice.id })
     return { id: invoice.id }
+  }),
+
+  // Summary emails: the Settings tab and its test button. Nothing is sent.
+  route('get', '/summary-emails', ({ db, me }) => summaryEmailState(db, me)),
+  route('post', '/summary-emails/test', ({ db, me, body }) => {
+    try {
+      sendSummaryTest(db, me, body)
+    } catch (error) {
+      if (error instanceof DemoHttpError && error.status === 429) {
+        return HttpResponse.json(
+          { name: 'HttpError', message: error.message },
+          {
+            status: 429,
+            headers: { 'Retry-After': String(summaryTestRetryAfter(db, me)) },
+          },
+        )
+      }
+      throw error
+    }
+    return new HttpResponse(null, { status: 204 })
   }),
 
   // The Team page.

@@ -33,6 +33,7 @@ const PEOPLE: Record<ContractPerson, string> = {
   viewer: 'contract-viewer',
   outsider: 'contract-outsider',
   freeOwner: 'contract-free-owner',
+  googleOwner: 'contract-google-owner',
 }
 
 /** The demo's mock over MSW, held to what the API answers. */
@@ -43,9 +44,15 @@ const mock: ContractAdapter = {
     db.users = Object.values(PEOPLE).map((id) => ({
       ...person,
       id,
-      address: `address-${id}`,
+      // A Google account's address is its email, and its profile has none;
+      // the others are wallet accounts with an email they have not confirmed.
+      ...(id === PEOPLE.googleOwner
+        ? { address: `${id}@example.com`, email: null }
+        : { address: `address-${id}`, email: `${id}@example.com` }),
+      confirmedEmail: null,
       premium: id !== PEOPLE.freeOwner,
     }))
+    db.summaryTestAt = {}
     const project = (
       id: string,
       state: MockProject['state'],
@@ -84,6 +91,11 @@ const mock: ContractAdapter = {
       project('closed', 'Inactive'),
       project('free', 'Active', {
         ownerId: PEOPLE.freeOwner,
+        workerIds: [],
+        viewerIds: [],
+      }),
+      project('google', 'Active', {
+        ownerId: PEOPLE.googleOwner,
         workerIds: [],
         viewerIds: [],
       }),

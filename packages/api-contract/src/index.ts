@@ -11,6 +11,12 @@ export type ContractPerson =
   | 'outsider'
   /** On the Free plan, where `owner` is on Premium; owns `freeProject` alone. */
   | 'freeOwner'
+  /**
+   * A Google account, where the others are wallet accounts with an email on
+   * their profile: its address is an email Google verified. Owns one project
+   * of its own, with nobody else on it and no time.
+   */
+  | 'googleOwner'
 
 /** Who makes a request: one of the people, or someone with no session at all. */
 export type ContractReader = ContractPerson | 'anyone'
@@ -154,6 +160,20 @@ export const contractSpan = (days = 30) => ({
 const statistics = (extra: Record<string, unknown> = {}) => ({
   ...contractSpan(),
   ...extra,
+})
+
+const summaryState = (): ContractRequest => ({
+  method: 'get',
+  path: '/summary-emails',
+})
+
+/** "Send a test email", as the dashboard asks for one. */
+const summaryTest = (
+  fields: Record<string, unknown> = {},
+): ContractRequest => ({
+  method: 'post',
+  path: '/summary-emails/test',
+  body: { timeZone: 'Europe/Lisbon', language: 'en', ...fields },
 })
 
 const search = (): ContractRequest => ({
@@ -1743,6 +1763,84 @@ export const CONTRACT_SCENARIOS: ContractScenario[] = [
       body: statistics({ projectIds: [w.project], invoiceId: w.invoice }),
     }),
     status: 403,
+  },
+
+  // Summary emails (docs/summary-emails.md in the home repo, "The
+  // dashboard"): what the Settings tab is told, and its test button.
+  {
+    name: 'a Google account that owns a project can be sent summaries',
+    as: 'googleOwner',
+    request: summaryState,
+    status: 200,
+    check: (body) =>
+      body.blockedBy === null && String(body.email).includes('@')
+        ? undefined
+        : `the tab is told ${JSON.stringify(body)}`,
+  },
+  {
+    name: 'a wallet account’s profile email is not confirmed yet',
+    as: 'owner',
+    request: summaryState,
+    status: 200,
+    check: (body) =>
+      body.blockedBy === 'email-not-confirmed' &&
+      String(body.email).includes('@')
+        ? undefined
+        : `the tab is told ${JSON.stringify(body)}`,
+  },
+  {
+    name: 'summaries cover owned projects, and a contributor owns none',
+    as: 'worker',
+    request: summaryState,
+    status: 200,
+    check: (body) =>
+      body.blockedBy === 'no-project'
+        ? undefined
+        : `the tab is told ${JSON.stringify(body)}`,
+  },
+  {
+    name: 'summary emails are an account’s own',
+    as: 'anyone',
+    request: summaryState,
+    status: 401,
+  },
+  {
+    name: 'a test email goes out at most once a minute',
+    as: 'googleOwner',
+    request: () => summaryTest(),
+    status: 204,
+    after: {
+      as: 'googleOwner',
+      request: () => summaryTest(),
+      status: 429,
+    },
+  },
+  {
+    name: 'no test email goes to an address that is not confirmed',
+    as: 'owner',
+    request: () => summaryTest(),
+    status: 409,
+    check: (body) =>
+      body.reason === 'email-not-confirmed'
+        ? undefined
+        : `refused for ${body.reason}`,
+  },
+  {
+    name: 'a refused test email is not the minute’s one',
+    as: 'googleOwner',
+    request: () => summaryTest({ timeZone: 'Atlantis/Nowhere' }),
+    status: 400,
+    after: {
+      as: 'googleOwner',
+      request: () => summaryTest(),
+      status: 204,
+    },
+  },
+  {
+    name: 'a test email is in one of the dashboard’s languages',
+    as: 'googleOwner',
+    request: () => summaryTest({ language: 'fr' }),
+    status: 400,
   },
 ]
 

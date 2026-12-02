@@ -55,11 +55,19 @@ export class DemoHttpError extends Error {
   status: number
   /** Why, where the API's answer says so: a shared report a plan hides. */
   reason?: string
+  /** The API's own name for the refusal, where a page tells by it. */
+  apiName?: string
 
-  constructor(status: number, message: string, reason?: string) {
+  constructor(
+    status: number,
+    message: string,
+    reason?: string,
+    apiName?: string,
+  ) {
     super(message)
     this.status = status
     this.reason = reason
+    this.apiName = apiName
   }
 }
 

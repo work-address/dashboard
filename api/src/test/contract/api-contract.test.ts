@@ -118,7 +118,8 @@ export class ApiContractTest
     const viewer = await this.userFixture.createUser()
     const outsider = await this.userFixture.createUser()
     const freeOwner = await this.userFixture.createUser()
-    this.people = { owner, worker, viewer, outsider, freeOwner }
+    const googleOwner = await this.userFixture.createGoogleUser()
+    this.people = { owner, worker, viewer, outsider, freeOwner, googleOwner }
 
     const onProject = async (state: EProjectState) => {
       const project = await this.projectFixture.createPersonal(owner, 60)
@@ -222,6 +223,8 @@ export class ApiContractTest
           },
         ],
       })
+
+    await this.projectFixture.createPersonal(googleOwner, 60)
 
     const freeProject = await this.projectFixture.createPersonal(freeOwner, 60)
     const free = await entry(freeProject, 4, 'free', freeOwner)
