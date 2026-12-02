@@ -33,6 +33,8 @@ export interface ISummaryWording {
   readAt: string
   since: string
   testNote: string
+  /** Why a ticked summary came: `{{title}}` is the checkbox's label. */
+  tickedNote: string
   emailSettings: string
   /** An agent that is off its person's list: the dashboard's `agents.charts.unnamed`. */
   removedAgent: string
@@ -63,6 +65,8 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
     since: 'The Dashboard has anything recorded since.',
     testNote:
       'This is a test email. You asked for it with “Send a test email” in your Work Address settings.',
+    tickedNote:
+      'You get this because “{{title}}” is ticked in your Work Address settings.',
     emailSettings: 'Email settings',
     removedAgent: 'Removed agent',
   },
@@ -90,6 +94,8 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
     since: 'El Panel tiene todo lo registrado desde entonces.',
     testNote:
       'Este es un correo de prueba. Lo pediste con «Enviar un correo de prueba» en tus ajustes de Work Address.',
+    tickedNote:
+      'Recibes este correo porque «{{title}}» está marcado en tus ajustes de Work Address.',
     emailSettings: 'Ajustes de correo',
     removedAgent: 'Agente eliminado',
   },
@@ -118,6 +124,8 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
     since: 'それ以降の記録はダッシュボードで確認できます。',
     testNote:
       'これはテストメールです。Work Address の設定で「テストメールを送信」を押したため送信されました。',
+    tickedNote:
+      'Work Address の設定で「{{title}}」にチェックが入っているため、このメールをお送りしています。',
     emailSettings: 'メール設定',
     removedAgent: '削除されたエージェント',
   },
@@ -145,6 +153,8 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
     since: 'Всё, что записано позже, есть на Панели.',
     testNote:
       'Это тестовое письмо. Вы запросили его кнопкой «Отправить тестовое письмо» в настройках Work Address.',
+    tickedNote:
+      'Вы получаете это письмо, потому что в настройках Work Address отмечена «{{title}}».',
     emailSettings: 'Настройки писем',
     removedAgent: 'Удалённый агент',
   },
@@ -172,6 +182,8 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
     since: '之后记录的内容可在工作台查看。',
     testNote:
       '这是一封测试邮件。你在 Work Address 设置中点击了“发送测试邮件”。',
+    tickedNote:
+      '你收到这封邮件，是因为在 Work Address 设置中勾选了“{{title}}”。',
     emailSettings: '邮件设置',
     removedAgent: '已移除的智能体',
   },

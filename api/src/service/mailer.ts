@@ -40,6 +40,7 @@ export class Mailer {
         subject: message.subject,
         text: message.text,
         html: message.html,
+        ...(message.headers ? { headers: message.headers } : {}),
       })
     } catch (error) {
       const failure = Mailer.failureOf(error)

@@ -28,6 +28,8 @@ import { TimeController } from '@/controller/time-controller'
 import { InvoiceController } from '@/controller/invoice-controller'
 import { EntitlementController } from '@/controller/entitlement-controller'
 import { AuthTimeTrackerController } from '@/controller/auth-time-tracker-controller'
+import { SummarySender } from '@/service/summary-sender'
+import { SummaryTimer } from '@/service/summary-timer'
 
 const swaggerUiExpress = require('swagger-ui-express')
 
@@ -39,6 +41,7 @@ export class App {
   private readonly env: string
   private readonly parameters: IConfigParameters
   private readonly express: express.Application
+  private summaryTimer?: SummaryTimer
 
   constructor(parameters: IConfigParameters, env: string) {
     this.env = env
@@ -105,6 +108,29 @@ export class App {
     )
 
     await this.listen(port)
+    this.startSummaryTimer()
+  }
+
+  /**
+   * The summary emails' timed job (docs/summary-emails.md in the home repo,
+   * "The timed job"): every ten minutes, in this process. Never in tests,
+   * which run the job themselves at the moments they choose.
+   */
+  private startSummaryTimer() {
+    if (this.env === 'test') {
+      return
+    }
+
+    this.summaryTimer = new SummaryTimer(
+      () => App.container.get<SummarySender>('SummarySender').run(),
+      {
+        onError: (error) => {
+          Sentry.captureException(error)
+          console.error('Summary emails run failed', error)
+        },
+      },
+    )
+    this.summaryTimer.start()
   }
 
   public getListeningPort(): number {
@@ -118,6 +144,8 @@ export class App {
   }
 
   public async stop() {
+    this.summaryTimer?.stop()
+
     if (App.conn?.isInitialized) {
       await App.conn.destroy()
     }

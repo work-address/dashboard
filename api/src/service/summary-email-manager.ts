@@ -7,6 +7,7 @@ import { IConfigParameters } from '@/model/config'
 import { SummarySettingsDto, SummaryTestDto } from '@/model/dto/summary-email'
 import { ISummaryEmailState, SUMMARY_KINDS } from '@/model/summary-email'
 import { ProjectRepository } from '@/repository/project-repository'
+import { SummaryEmailRecordRepository } from '@/repository/summary-email-record-repository'
 import { UserRepository } from '@/repository/user-repository'
 import { AccountAddress } from '@/service/account-address'
 import { runPromise } from '@/service/effect-bridge'
@@ -26,6 +27,8 @@ import { SummaryTestLimit } from '@/service/summary-test-limit'
 export class SummaryEmailManager {
   @inject('Mailer') protected mailer: Mailer
   @inject('ProjectRepository') protected projects: ProjectRepository
+  @inject('SummaryEmailRecordRepository')
+  protected records: SummaryEmailRecordRepository
   @inject('UserRepository') protected users: UserRepository
   @inject('SummaryFigures') protected figures: SummaryFigures
   @inject('SummaryTestLimit') protected limit: SummaryTestLimit
@@ -48,12 +51,25 @@ export class SummaryEmailManager {
     return {
       ...(await this.recipient(user)),
       timeZone: settings.timeZone ?? null,
-      kinds: SUMMARY_KINDS.map((kind) => ({
-        kind,
-        ticked: Boolean(settings.since?.[kind]),
-        lastSentAt: null,
-        latest: null,
-      })),
+      kinds: await Promise.all(
+        SUMMARY_KINDS.map(async (kind) => {
+          const [latest, lastSent] = await Promise.all([
+            this.records.latest(user.id, kind),
+            this.records.lastSent(user.id, kind),
+          ])
+
+          return {
+            kind,
+            ticked: Boolean(settings.since?.[kind]),
+            lastSentAt: lastSent?.sentAt?.toISOString() ?? null,
+            latest: latest && {
+              firstDay: latest.firstDay,
+              lastDay: latest.lastDay,
+              outcome: latest.outcome,
+            },
+          }
+        }),
+      ),
     }
   }
 
@@ -151,6 +167,7 @@ export class SummaryEmailManager {
         language: request.language,
         readAt: now,
         publicUrl: this.parameters.mail?.publicUrl ?? '',
+        sentBecause: 'test',
       }),
     })
   }

@@ -7,6 +7,8 @@ export interface IMailMessage {
   /** The plain-text copy. */
   text: string
   html: string
+  /** Headers of its own, beside those every message has. */
+  headers?: Record<string, string>
 }
 
 /** A message as a mail server takes it. */
@@ -17,6 +19,7 @@ export interface IMailEnvelope {
   subject: string
   text: string
   html: string
+  headers?: Record<string, string>
 }
 
 /**

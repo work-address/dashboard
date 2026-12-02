@@ -72,6 +72,7 @@ const DAILY = {
   // Eight in the morning in Lisbon, the day after.
   readAt: new Date('2026-12-02T08:00:00Z'),
   publicUrl: 'https://app.address.work',
+  sentBecause: 'test' as const,
 }
 
 /**

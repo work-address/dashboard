@@ -82,6 +82,11 @@ export interface ISummaryEmailInput {
   readAt: Date
   /** The dashboard's public address, with no trailing slash. */
   publicUrl: string
+  /**
+   * Why it is sent, which its last lines say: its kind is ticked on the
+   * owner's Settings, or the owner asked for a test.
+   */
+  sentBecause: 'ticked' | 'test'
 }
 
 /** A line of the breakdown under a project: a person, or one of their agents. */
@@ -133,7 +138,7 @@ export class SummaryEmail {
   }
 
   private static view(input: ISummaryEmailInput): ISummaryView {
-    const { figures, period, language, readAt, publicUrl } = input
+    const { figures, period, language, readAt, publicUrl, sentBecause } = input
     const wording = SummaryWording.of(language)
     const time = (seconds: number) => SummaryWording.duration(seconds, language)
     const title = wording.dailyTitle
@@ -196,7 +201,10 @@ export class SummaryEmail {
         }),
         wording.since,
       ],
-      footer: wording.testNote,
+      footer:
+        sentBecause === 'test'
+          ? wording.testNote
+          : SummaryWording.fill(wording.tickedNote, { title }),
       settings: {
         label: wording.emailSettings,
         url: `${publicUrl}/settings?tab=emails`,

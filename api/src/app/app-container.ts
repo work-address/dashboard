@@ -13,6 +13,8 @@ import { SharedReportLimit } from '@/service/shared-report-limit'
 import { SharedReportManager } from '@/service/shared-report-manager'
 import { SummaryEmailManager } from '@/service/summary-email-manager'
 import { SummaryFigures } from '@/service/summary-figures'
+import { SummarySender } from '@/service/summary-sender'
+import { SummaryEmailRecordRepository } from '@/repository/summary-email-record-repository'
 import { SummaryTestLimit } from '@/service/summary-test-limit'
 
 import { IConfigParameters } from '@/model/config'
@@ -113,6 +115,10 @@ export class AppContainer {
     container
       .bind<SummaryEmailManager>('SummaryEmailManager')
       .to(SummaryEmailManager)
+    container
+      .bind<SummaryEmailRecordRepository>('SummaryEmailRecordRepository')
+      .to(SummaryEmailRecordRepository)
+    container.bind<SummarySender>('SummarySender').to(SummarySender)
     // One minute per account for the whole process, not one per request.
     container
       .bind<SummaryTestLimit>('SummaryTestLimit')

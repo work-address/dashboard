@@ -3,6 +3,7 @@ import { inject, injectable } from 'inversify'
 import { EntityNotFoundError } from 'typeorm'
 
 import { User } from '@/entity/user'
+import { SummaryKind } from '@/model/summary-email'
 import { Filter } from '@/service/filter'
 import {
   AbstractRepositoryTemplate,
@@ -23,6 +24,18 @@ export class UserRepository extends AbstractRepositoryTemplate<User> {
   protected target = User
   @inject('Filter')
   protected filter: Filter
+
+  /**
+   * The accounts that have a kind of summary email ticked, with what they
+   * chose on the tab.
+   */
+  public findWithSummaryTicked(kind: SummaryKind): Promise<User[]> {
+    return this.getRepo()
+      .createQueryBuilder('u')
+      .where(`(u."summaryEmails" -> 'since' ->> :kind) IS NOT NULL`, { kind })
+      .orderBy('u.id', 'ASC')
+      .getMany()
+  }
 
   public updateActiveAtAndTimezone(user: User, tz: string): RepoEffect<User> {
     user.tz = tz
