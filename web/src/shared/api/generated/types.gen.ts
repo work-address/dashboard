@@ -296,6 +296,14 @@ export type SummaryTestDto = {
     language: 'en' | 'es' | 'ja' | 'ru' | 'zh';
 };
 
+export type SummaryLinkDto = {
+    token: string;
+};
+
+export type SummaryUnsubscribedDto = {
+    kind: 'daily' | 'weekly' | 'monthly';
+};
+
 export type AuthForgotPasswordDto = {
     emailOrPhone: string;
 };
@@ -1408,6 +1416,34 @@ export type SummaryEmailControllerSendTestResponses = {
 };
 
 export type SummaryEmailControllerSendTestResponse = SummaryEmailControllerSendTestResponses[keyof SummaryEmailControllerSendTestResponses];
+
+export type SummaryEmailControllerUnsubscribeData = {
+    body: SummaryLinkDto;
+    path?: never;
+    query?: never;
+    url: '/api/summary-emails/unsubscribe';
+};
+
+export type SummaryEmailControllerUnsubscribeResponses = {
+    200: SummaryUnsubscribedDto;
+};
+
+export type SummaryEmailControllerUnsubscribeResponse = SummaryEmailControllerUnsubscribeResponses[keyof SummaryEmailControllerUnsubscribeResponses];
+
+export type SummaryEmailControllerUnsubscribeOneClickData = {
+    body?: never;
+    path: {
+        token: string;
+    };
+    query?: never;
+    url: '/api/summary-emails/unsubscribe/{token}';
+};
+
+export type SummaryEmailControllerUnsubscribeOneClickResponses = {
+    200: SummaryUnsubscribedDto;
+};
+
+export type SummaryEmailControllerUnsubscribeOneClickResponse = SummaryEmailControllerUnsubscribeOneClickResponses[keyof SummaryEmailControllerUnsubscribeOneClickResponses];
 
 export type HelpControllerSwaggerData = {
     body?: never;

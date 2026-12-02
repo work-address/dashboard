@@ -64,6 +64,7 @@ type MainRoutes = Route<
   Route<'/invoice', 'invoices'> &
   Route<'/report/:token', 'report', NoChildRoutes, { token: string }> &
   Route<'/report', 'reports'> &
+  Route<'/unsubscribe', 'unsubscribe'> &
   Route<'/settings', 'settings', NoChildRoutes, SettingsAddress | void> &
   Addressed<'settings', SettingsAddress> &
   Route<
@@ -304,6 +305,13 @@ export const routes: MainRoutes = {
   report: {
     schema: '/report/:token',
     build: ({ token }) => `/report/${encodeURIComponent(token)}`,
+  },
+
+  // Where a summary email's "Stop" link leads: open to anyone. The link's
+  // secret is after the `#`, which is no part of the route.
+  unsubscribe: {
+    schema: '/unsubscribe',
+    build: () => '/unsubscribe',
   },
 }
 

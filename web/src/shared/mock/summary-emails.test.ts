@@ -351,4 +351,31 @@ describe('summary emails in the demo', () => {
     ).toISOString()
     expect((await sendTest()).status).toBe(204)
   })
+
+  it('knows no unsubscribe link, since it sends no email', async () => {
+    for (const session of [true, false]) {
+      expect(
+        (
+          await call(
+            'post',
+            '/summary-emails/unsubscribe',
+            { token: 'a-links-secret' },
+            { session },
+          )
+        ).status,
+      ).toBe(404)
+      expect(
+        (
+          await call(
+            'post',
+            '/summary-emails/unsubscribe/a-links-secret',
+            undefined,
+            { session },
+          )
+        ).status,
+      ).toBe(404)
+    }
+    // Nothing was switched off by asking.
+    expect((await state()).kinds[0].ticked).toBe(true)
+  })
 })

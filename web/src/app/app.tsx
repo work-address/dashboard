@@ -23,6 +23,7 @@ const InvoicePage = lazy(() => import('@/pages/invoice'))
 const InvoicesPage = lazy(() => import('@/pages/invoices'))
 const ReportsPage = lazy(() => import('@/pages/reports'))
 const ReportPage = lazy(() => import('@/pages/report'))
+const UnsubscribePage = lazy(() => import('@/pages/unsubscribe'))
 const NotFoundPage = lazy(() => import('@/pages/not-found'))
 
 const router = createBrowserRouter([
@@ -36,9 +37,13 @@ const router = createBrowserRouter([
   },
   {
     // A shared report is for anyone with its link: no session, no sidebar.
+    // So are the pages a summary email's links lead to.
     element: <Layouts.BareLayout />,
     errorElement: <ErrorBoundary />,
-    children: [{ path: routes.report.schema, element: <ReportPage /> }],
+    children: [
+      { path: routes.report.schema, element: <ReportPage /> },
+      { path: routes.unsubscribe.schema, element: <UnsubscribePage /> },
+    ],
   },
   {
     element: <Layouts.PublicLayout />,

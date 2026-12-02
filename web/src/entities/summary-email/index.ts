@@ -1,8 +1,10 @@
 export {
+  isUnknownSummaryLink,
   saveSummaryEmailsMutation,
   sendSummaryTestMutation,
   summaryEmailStateQuery,
   toSummaryTestFailure,
+  unsubscribeSummaryMutation,
 } from './summary-email.queries'
 export {
   SUMMARY_KINDS,

@@ -379,3 +379,10 @@ export const getSummaryTestFailed = (
 
   return { type: 'error', messageKey: 'summaryEmails.test.failed' }
 }
+
+/**
+ * The secret of a link from a summary email, as the page it leads to finds
+ * it: after the `#` of its address, where a browser keeps it to itself.
+ */
+export const getSummaryLinkToken = (hash: string): string =>
+  hash.startsWith('#') ? hash.slice(1) : hash

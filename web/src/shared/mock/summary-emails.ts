@@ -288,6 +288,14 @@ export function sendSummaryTest(
   }
 }
 
+/**
+ * A link from a summary email that the demo cannot know: it sends none, so
+ * every such link is answered as the API answers one it did not write.
+ */
+export function unknownSummaryLink(): never {
+  throw new DemoHttpError(404, 'This link is not known')
+}
+
 /** One of the test email's two limits, with when the next may go. */
 export class SummaryTestLimited extends DemoHttpError {
   retryAfterSeconds: number

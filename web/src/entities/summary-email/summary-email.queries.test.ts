@@ -1,7 +1,10 @@
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import { describe, expect, it } from 'vitest'
 
-import { toSummaryTestFailure } from './summary-email.queries'
+import {
+  isUnknownSummaryLink,
+  toSummaryTestFailure,
+} from './summary-email.queries'
 
 /** A refusal as the API answers it. */
 const refusal = (status: number, data: unknown = {}) =>
@@ -70,5 +73,18 @@ describe('why a test email did not go', () => {
       kind: 'failed',
     })
     expect(toSummaryTestFailure(null)).toEqual({ kind: 'failed' })
+  })
+})
+
+describe('a link from a summary email', () => {
+  it('is unknown when the API knows no such link, or reads none in it', () => {
+    expect(isUnknownSummaryLink(refusal(404))).toBe(true)
+    expect(isUnknownSummaryLink(refusal(400))).toBe(true)
+  })
+
+  it('may work on another try when the request itself failed', () => {
+    expect(isUnknownSummaryLink(refusal(429))).toBe(false)
+    expect(isUnknownSummaryLink(refusal(500))).toBe(false)
+    expect(isUnknownSummaryLink(new Error('Network Error'))).toBe(false)
   })
 })

@@ -64,6 +64,7 @@ import {
   sendSummaryTest,
   summaryEmailState,
   SummaryTestLimited,
+  unknownSummaryLink,
 } from './summary-emails'
 import { ownAgents, teamOf } from './team'
 
@@ -1074,6 +1075,17 @@ export const handlers: HttpHandler[] = [
     }
     return new HttpResponse(null, { status: 204 })
   }),
+  // A summary email's unsubscribe link, followed by anyone who has it. The
+  // demo sends no email, so there is no link it could know.
+  route('post', '/summary-emails/unsubscribe', () => unknownSummaryLink(), {
+    auth: false,
+  }),
+  route(
+    'post',
+    '/summary-emails/unsubscribe/:token',
+    () => unknownSummaryLink(),
+    { auth: false },
+  ),
 
   // The Team page.
   route('get', '/team', ({ db, meId }) => teamOf(db, meId)),

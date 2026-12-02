@@ -6,6 +6,7 @@ import {
   getSummaryBlockText,
   getSummaryForm,
   getSummaryLeaveTime,
+  getSummaryLinkToken,
   getSummaryPeriodText,
   getSummaryStatus,
   getSummaryStatusText,
@@ -509,5 +510,13 @@ describe('the hour summaries leave at', () => {
     // As the email's own "read at" line writes it.
     expect(getSummaryLeaveTime('ru')).toBe('8:00')
     expect(getSummaryLeaveTime('ja')).toBe('8:00')
+  })
+})
+
+describe('a link from a summary email', () => {
+  it('carries its secret after the # of its address', () => {
+    expect(getSummaryLinkToken('#a-links-secret')).toBe('a-links-secret')
+    expect(getSummaryLinkToken('')).toBe('')
+    expect(getSummaryLinkToken('#')).toBe('')
   })
 })

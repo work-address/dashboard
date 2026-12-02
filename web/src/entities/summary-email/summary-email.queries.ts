@@ -3,6 +3,7 @@ import { AxiosError } from 'axios'
 
 import type {
   SummaryEmailState,
+  SummaryKind,
   SummarySettings,
   SummaryTestFailure,
   SummaryTestRequest,
@@ -88,6 +89,44 @@ export const sendSummaryTestMutation = createMutation({
       )
     } catch (error) {
       throw toSummaryTestFailure(error)
+    }
+  },
+})
+
+/**
+ * Whether the API said a link is none it knows: one that is not a summary
+ * email's link at all, or whose account is gone.
+ */
+export const isUnknownSummaryLink = (error: unknown): boolean =>
+  error instanceof AxiosError &&
+  (error.response?.status === 404 || error.response?.status === 400)
+
+/**
+ * Follows a summary email's unsubscribe link: switches off the one kind it
+ * names, for the account it names. Answers that kind, or null for a link
+ * the API does not know. Sent without the reader's session, which the route
+ * never reads: whoever has the email has the link.
+ */
+export const unsubscribeSummaryMutation = createMutation({
+  handler: async (token: string): Promise<SummaryKind | null> => {
+    try {
+      // The page says what happened in its own words.
+      const { kind } = await runApiData(
+        () =>
+          baseApi.summaryEmailControllerUnsubscribe({
+            body: { token },
+            headers: { Authorization: '' },
+          }),
+        'in-place',
+      )
+
+      return kind
+    } catch (error) {
+      if (isUnknownSummaryLink(error)) {
+        return null
+      }
+
+      throw error
     }
   },
 })
