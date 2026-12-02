@@ -5,37 +5,11 @@ import {
   SummaryKind,
   SummaryLanguage,
 } from '@/model/summary-email'
+import { COLOR, FACE, MailLayout } from '@/service/mail-layout'
 import { SummaryWording } from '@/service/summary-wording'
 
 /** Past this many projects a link is too long for some mail apps. */
 const MAX_LINKED_PROJECTS = 40
-
-/** The Grey-blue colours, and their counterparts for a dark mail app. */
-const COLOR = {
-  canvas: '#f1f2f4',
-  surface: '#ffffff',
-  ink: '#23252b',
-  text: '#30333a',
-  muted: '#666a73',
-  line: '#e6e7ea',
-  blue: '#3f67a4',
-  onBlue: '#ffffff',
-  dark: {
-    canvas: '#16181d',
-    surface: '#1f2228',
-    ink: '#f1f2f4',
-    text: '#dcdee2',
-    muted: '#a4a7af',
-    line: '#353941',
-    blue: '#6d9be8',
-    onBlue: '#16181d',
-    link: '#9dbcf0',
-  },
-}
-
-/** System fonts: an email loads none. */
-const FACE =
-  "font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;"
 
 /** A figure keeps to one line, its digits in columns. */
 const FIGURE = 'white-space:nowrap;font-variant-numeric:tabular-nums;'
@@ -289,9 +263,8 @@ export class SummaryEmail {
   }
 
   private static html(view: ISummaryView): string {
-    const esc = SummaryEmail.escape
-    const sheet = (padding: string, content: string) =>
-      `<tr><td style="padding:${padding};">${content}</td></tr>`
+    const esc = MailLayout.escape
+    const sheet = MailLayout.sheet
     const table = (rows: string[], ruled = false) =>
       [
         ruled
@@ -323,95 +296,52 @@ export class SummaryEmail {
           `<tr><td class="wa-text" style="${FACE}padding:20px 28px 0 28px;font-size:16px;line-height:24px;color:${COLOR.text};">${esc(view.nothing)}</td></tr>`,
         ]
       : []
-    const notes = view.notes.map(
-      (note) =>
-        `<p class="wa-muted" style="${FACE}margin:0;font-size:14px;line-height:20px;color:${COLOR.muted};">${esc(note)}</p>`,
-    )
 
-    return [
-      '<!doctype html>',
-      `<html lang="${esc(view.language)}">`,
-      '<head>',
-      '<meta charset="utf-8">',
-      '<meta name="viewport" content="width=device-width, initial-scale=1">',
-      '<meta name="color-scheme" content="light dark">',
-      '<meta name="supported-color-schemes" content="light dark">',
-      `<title>${esc(view.subject)}</title>`,
-      '<style>',
-      ':root { color-scheme: light dark; supported-color-schemes: light dark; }',
-      '@media (prefers-color-scheme: dark) {',
-      `.wa-page { background-color: ${COLOR.dark.canvas} !important; }`,
-      `.wa-sheet { background-color: ${COLOR.dark.surface} !important; border-color: ${COLOR.dark.line} !important; }`,
-      `.wa-ink { color: ${COLOR.dark.ink} !important; }`,
-      `.wa-text { color: ${COLOR.dark.text} !important; }`,
-      `.wa-muted { color: ${COLOR.dark.muted} !important; }`,
-      `.wa-line { border-color: ${COLOR.dark.line} !important; }`,
-      `.wa-button { background-color: ${COLOR.dark.blue} !important; }`,
-      `.wa-button a { color: ${COLOR.dark.onBlue} !important; }`,
-      `.wa-link { color: ${COLOR.dark.link} !important; }`,
-      '}',
-      '</style>',
-      '</head>',
-      `<body class="wa-page" style="margin:0;padding:0;background-color:${COLOR.canvas};">`,
-      // What a mail app shows beside the subject, and the page itself hides.
-      `<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:${COLOR.canvas};">${esc(view.preview)}</div>`,
-      `<table role="presentation" class="wa-page" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${COLOR.canvas};">`,
-      '<tr><td align="center" style="padding:24px 12px;">',
-      `<table role="presentation" class="wa-sheet" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:${COLOR.surface};border:1px solid ${COLOR.line};border-radius:12px;">`,
-      sheet(
-        '28px 28px 0 28px',
-        [
-          `<h1 class="wa-ink" style="${FACE}margin:0;font-size:22px;line-height:30px;font-weight:600;color:${COLOR.ink};">${esc(view.title)}</h1>`,
-          `<p class="wa-muted" style="${FACE}margin:4px 0 0 0;font-size:16px;line-height:24px;color:${COLOR.muted};">${esc(view.period)}</p>`,
-        ].join('\n'),
-      ),
-      sheet(
-        '20px 28px 0 28px',
-        table(
-          view.totals.map(({ label, time }) =>
-            SummaryEmail.row('total', label, time),
+    return MailLayout.document({
+      language: view.language,
+      subject: view.subject,
+      preview: view.preview,
+      rows: [
+        sheet(
+          '28px 28px 0 28px',
+          [
+            MailLayout.heading(view.title),
+            `<p class="wa-muted" style="${FACE}margin:4px 0 0 0;font-size:16px;line-height:24px;color:${COLOR.muted};">${esc(view.period)}</p>`,
+          ].join('\n'),
+        ),
+        sheet(
+          '20px 28px 0 28px',
+          table(
+            view.totals.map(({ label, time }) =>
+              SummaryEmail.row('total', label, time),
+            ),
           ),
         ),
-      ),
-      ...projects,
-      ...nothing,
-      sheet(
-        '28px 28px 0 28px',
-        [
-          '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>',
-          `<td class="wa-button" bgcolor="${COLOR.blue}" style="border-radius:12px;background-color:${COLOR.blue};">`,
-          `<a href="${esc(view.dashboard.url)}" style="${FACE}display:inline-block;padding:10px 20px;font-size:16px;line-height:24px;font-weight:600;color:${COLOR.onBlue};text-decoration:none;">${esc(view.dashboard.label)}</a>`,
-          '</td>',
-          '</tr></table>',
-        ].join('\n'),
-      ),
-      sheet('20px 28px 0 28px', notes.join('\n')),
-      sheet(
-        '20px 28px 28px 28px',
-        table(
-          [
-            [
-              `<tr><td class="wa-muted" style="${FACE}padding:16px 0 0 0;font-size:12px;line-height:18px;color:${COLOR.muted};">`,
-              `${esc(view.footer)}<br>`,
-              view.links
-                .map(
-                  ({ label, url }) =>
-                    `<a class="wa-link" href="${esc(url)}" style="color:${COLOR.blue};text-decoration:underline;">${esc(label)}</a>`,
-                )
-                .join(' &nbsp;&middot;&nbsp; '),
-              '</td></tr>',
-            ].join('\n'),
-          ],
-          true,
+        ...projects,
+        ...nothing,
+        sheet(
+          '28px 28px 0 28px',
+          MailLayout.button(view.dashboard.label, view.dashboard.url),
         ),
-      ),
-      '</table>',
-      '</td></tr>',
-      '</table>',
-      '</body>',
-      '</html>',
-      '',
-    ].join('\n')
+        sheet('20px 28px 0 28px', view.notes.map(MailLayout.note).join('\n')),
+        sheet(
+          '20px 28px 28px 28px',
+          table(
+            [
+              [
+                `<tr><td class="wa-muted" style="${FACE}padding:16px 0 0 0;font-size:12px;line-height:18px;color:${COLOR.muted};">`,
+                `${esc(view.footer)}<br>`,
+                view.links
+                  .map(({ label, url }) => MailLayout.link(label, url))
+                  .join(' &nbsp;&middot;&nbsp; '),
+                '</td></tr>',
+              ].join('\n'),
+            ],
+            true,
+          ),
+        ),
+      ],
+    })
   }
 
   /** A name and its figure, side by side, set as its place in the summary asks. */
@@ -421,7 +351,7 @@ export class SummaryEmail {
     time: string,
   ): string {
     const { tone, nameStyle, figureStyle } = ROW[kind]
-    const esc = SummaryEmail.escape
+    const esc = MailLayout.escape
 
     return [
       '<tr>',
@@ -440,15 +370,5 @@ export class SummaryEmail {
       .split(/[\p{Cc}\s]+/u)
       .join(' ')
       .trim()
-  }
-
-  private static escape(value: string): string {
-    return [
-      ['&', '&amp;'],
-      ['<', '&lt;'],
-      ['>', '&gt;'],
-      ['"', '&quot;'],
-      ["'", '&#39;'],
-    ].reduce((text, [mark, entity]) => text.split(mark).join(entity), value)
   }
 }

@@ -114,6 +114,23 @@ export interface ISummarySettings {
    * as ISO instants, oldest first: at most five in any 24 hours.
    */
   tests?: string[]
+  /**
+   * The profile email a wallet account proved its own through a link sent
+   * to it, in lower case. Summaries go to the profile email only while it
+   * is this one.
+   */
+  confirmedEmail?: string
+  /**
+   * The confirmation link that was last sent and not yet used: the hash of
+   * its secret, never the secret, the address it was sent to, and when it
+   * stops working. A new link replaces it.
+   */
+  confirm?: { hash: string; email: string; expiresAt: string }
+  /**
+   * When the account's last confirmation emails were accepted by the mail
+   * server, as ISO instants, oldest first: at most five in any 24 hours.
+   */
+  confirms?: string[]
 }
 
 /**
@@ -159,6 +176,11 @@ export interface ISummaryEmailState {
    * wallet account's profile email. Null where it has none.
    */
   email: string | null
+  /**
+   * Whether that address is proven the account's own: always for a Google
+   * account, and for a wallet account once its profile email is confirmed.
+   */
+  emailConfirmed: boolean
   /** Null when a summary can be sent to the account. */
   blockedBy: SummaryEmailBlock | null
   /** Null until the tab is first saved: the field then shows the browser's. */

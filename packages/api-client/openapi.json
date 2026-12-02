@@ -1312,6 +1312,9 @@
             "type": "string",
             "nullable": true
           },
+          "emailConfirmed": {
+            "type": "boolean"
+          },
           "blockedBy": {
             "type": "string",
             "enum": [
@@ -1336,6 +1339,7 @@
         },
         "type": "object",
         "required": [
+          "emailConfirmed",
           "kinds"
         ]
       },
@@ -1388,6 +1392,24 @@
         "type": "object",
         "required": [
           "kind"
+        ]
+      },
+      "SummaryConfirmationDto": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "es",
+              "ja",
+              "ru",
+              "zh"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "language"
         ]
       },
       "AuthForgotPasswordDto": {
@@ -4140,6 +4162,62 @@
             "bearerAuth": []
           }
         ]
+      }
+    },
+    "/api/summary-emails/confirmation": {
+      "post": {
+        "operationId": "SummaryEmailController.sendConfirmation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SummaryConfirmationDto"
+              }
+            }
+          },
+          "description": "",
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Send the caller's wallet account a link that confirms its profile email, which works once, for 24 hours. At most one a minute and five in 24 hours",
+        "tags": [
+          "Summary Email"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/summary-emails/confirmation/confirm": {
+      "post": {
+        "operationId": "SummaryEmailController.confirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SummaryLinkDto"
+              }
+            }
+          },
+          "description": "",
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Confirm the profile email a confirmation link was sent to. No sign-in. 404 for a link that is unknown, used, older than 24 hours, or sent to an address the profile no longer holds",
+        "tags": [
+          "Summary Email"
+        ],
+        "security": []
       }
     },
     "/api/summary-emails/unsubscribe": {

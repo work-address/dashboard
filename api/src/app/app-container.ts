@@ -12,6 +12,7 @@ import { SharedReportRepository } from '@/repository/shared-report-repository'
 import { SharedReportLimit } from '@/service/shared-report-limit'
 import { SharedReportManager } from '@/service/shared-report-manager'
 import { SummaryEmailManager } from '@/service/summary-email-manager'
+import { SummaryConfirmLimit } from '@/service/summary-confirm-limit'
 import { SummaryFigures } from '@/service/summary-figures'
 import { SummaryLinks } from '@/service/summary-links'
 import { SummarySender } from '@/service/summary-sender'
@@ -131,6 +132,11 @@ export class AppContainer {
     container
       .bind<SummaryTestLimit>('SummaryTestLimit')
       .to(SummaryTestLimit)
+      .inSingletonScope()
+
+    container
+      .bind<SummaryConfirmLimit>('SummaryConfirmLimit')
+      .to(SummaryConfirmLimit)
       .inSingletonScope()
 
     container.bind<AgentRepository>('AgentRepository').to(AgentRepository)

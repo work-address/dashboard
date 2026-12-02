@@ -13,6 +13,7 @@ import { EProjectState } from '@/model/project'
 import { runPromise } from '@/service/effect-bridge'
 import { SummaryEmailManager } from '@/service/summary-email-manager'
 import { SummaryLinks } from '@/service/summary-links'
+import { SummarySender } from '@/service/summary-sender'
 import { SummaryTestLimit } from '@/service/summary-test-limit'
 import { UserManager } from '@/service/user-manager'
 import { BaseControllerTest } from '@/test/controller/base-controller.test'
@@ -185,6 +186,7 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
     // A Google account's address is the email Google verified.
     expect(await this.state(owner)).to.include({
       email: owner.address,
+      emailConfirmed: true,
       blockedBy: null,
     })
     // Summaries cover projects you own.
@@ -192,14 +194,15 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
       email: newcomer.address,
       blockedBy: 'no-project',
     })
-    // A wallet account's email is the profile's, once it is confirmed, which
-    // nothing can do yet.
+    // A wallet account's email is the profile's, once it is confirmed.
     expect(await this.state(withEmail)).to.include({
       email: 'ana@example.com',
+      emailConfirmed: false,
       blockedBy: 'email-not-confirmed',
     })
     expect(await this.state(withoutEmail)).to.include({
       email: null,
+      emailConfirmed: false,
       blockedBy: 'no-email',
     })
 
@@ -416,6 +419,7 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
 
     expect(await this.state(owner)).to.deep.equal({
       email: owner.address,
+      emailConfirmed: true,
       blockedBy: null,
       timeZone: null,
       kinds: KINDS.map((kind) => ({ ...UNTICKED, kind })),
@@ -439,6 +443,7 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
     expect(saved.status).to.equal(200)
     expect(saved.data).to.deep.equal({
       email: owner.address,
+      emailConfirmed: true,
       blockedBy: null,
       timeZone: 'Asia/Tokyo',
       kinds: KINDS.map((kind) => ({
@@ -963,5 +968,459 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
     expect(mail.raw.toLowerCase()).to.not.include('list-unsubscribe')
     expect(mail.raw).to.not.include('/unsubscribe')
     expect(mail.text).to.not.include('Stop the')
+  }
+
+  private get summaries() {
+    return this.container.get<SummaryEmailManager>('SummaryEmailManager')
+  }
+
+  /** The account as it is stored now. */
+  private fresh(user: User) {
+    return getDataSource().getRepository(User).findOneByOrFail({ id: user.id })
+  }
+
+  private askConfirmation(user: User | undefined, body: object = {}) {
+    return this.client(user).post('/summary-emails/confirmation', {
+      language: 'en',
+      ...body,
+    })
+  }
+
+  private followConfirmation(token: unknown) {
+    return this.client().post('/summary-emails/confirmation/confirm', {
+      token,
+    })
+  }
+
+  /** The secret of the link in the confirmation email that was last sent. */
+  private confirmToken() {
+    const [mail] = this.outbox.sent.slice(-1)
+    const link = /https:\/\/app\.example\.com\/confirm-email#([\w-]+)/.exec(
+      mail.text,
+    )
+
+    expect(link, 'the link in the email').to.not.equal(null)
+
+    return link![1]
+  }
+
+  /** A wallet account that owns a project and has confirmed this email. */
+  private async confirmedWallet(email = 'ana@example.com') {
+    const wallet = await this.walletAccount(email)
+
+    await this.project(wallet, 'Mobile app')
+    expect((await this.askConfirmation(wallet)).status).to.equal(204)
+    expect(
+      (await this.followConfirmation(this.confirmToken())).status,
+    ).to.equal(204)
+    this.outbox.clear()
+
+    return wallet
+  }
+
+  /** "Confirming a wallet account's email". */
+  @test()
+  @timeout(10000)
+  async aWalletAccountConfirmsItsEmailThroughALinkSentToIt() {
+    const wallet = await this.walletAccount('ana@example.com')
+
+    await this.project(wallet, 'Mobile app')
+    expect(await this.state(wallet)).to.include({
+      email: 'ana@example.com',
+      emailConfirmed: false,
+      blockedBy: 'email-not-confirmed',
+    })
+
+    expect(
+      (await this.askConfirmation(wallet, { language: 'es' })).status,
+    ).to.equal(204)
+    expect(this.outbox.sent).to.have.length(1)
+
+    const [mail] = this.outbox.sent
+
+    expect(mail.to).to.equal('ana@example.com')
+    // In the language the dashboard was showing, naming the account.
+    expect(mail.subject).to.equal(
+      'Confirma tu correo para los resúmenes de Work Address',
+    )
+    expect(mail.text).to.include(wallet.address)
+    expect(mail.raw).to.include('From: Work Address <summary@example.com>')
+    // No subscription: nothing to unsubscribe from.
+    expect(mail.raw.toLowerCase()).to.not.include('list-unsubscribe')
+
+    // Asking confirms nothing, and neither does opening the link's page:
+    // a mail scanner does that on its own.
+    expect(await this.state(wallet)).to.include({ emailConfirmed: false })
+    for (const method of ['get', 'head'] as const) {
+      const fetched = await this.client().request({
+        method,
+        url: `/summary-emails/confirmation/${this.confirmToken()}`,
+      })
+
+      expect(fetched.status, method).to.be.oneOf([404, 405])
+    }
+    expect(await this.state(wallet)).to.include({ emailConfirmed: false })
+
+    // The page's button does, with no sign-in.
+    const confirmed = await this.followConfirmation(this.confirmToken())
+
+    expect(confirmed.status).to.equal(204)
+    expect(await this.state(wallet)).to.include({
+      email: 'ana@example.com',
+      emailConfirmed: true,
+      blockedBy: null,
+    })
+
+    // Now a summary can be ticked, and mail goes to that address.
+    expect((await this.save(wallet)).status).to.equal(200)
+    this.outbox.clear()
+    expect((await this.sendTest(wallet)).status).to.equal(204)
+    expect(this.outbox.sent[0].to).to.equal('ana@example.com')
+  }
+
+  @test()
+  @timeout(10000)
+  async aConfirmationLinkWorksOnceAndForADay() {
+    const wallet = await this.walletAccount('ana@example.com')
+    const sentAt = new Date('2026-12-01T10:00:00Z')
+    const send = async (at: Date) => {
+      await this.summaries.sendConfirmation(
+        await this.fresh(wallet),
+        { language: 'en' },
+        at,
+      )
+
+      return this.confirmToken()
+    }
+    const follow = (token: string, at: Date) =>
+      this.summaries.confirm(token, at).then(
+        () => 'confirmed',
+        (error: { httpCode?: number }) => error.httpCode,
+      )
+
+    // A second before its 24 hours are over it works, and then not again.
+    const first = await send(sentAt)
+
+    expect(await follow(first, new Date('2026-12-02T09:59:59Z'))).to.equal(
+      'confirmed',
+    )
+    expect(await follow(first, new Date('2026-12-02T09:59:59Z'))).to.equal(404)
+    expect((await this.followConfirmation(first)).status).to.equal(404)
+
+    // At 24 hours it does not, and nothing is confirmed.
+    const other = await this.walletAccount('ben@example.com')
+
+    await this.summaries.sendConfirmation(other, { language: 'en' }, sentAt)
+
+    const late = this.confirmToken()
+
+    expect(await follow(late, new Date('2026-12-02T10:00:00Z'))).to.equal(404)
+    expect(await this.state(other)).to.include({ emailConfirmed: false })
+  }
+
+  @test()
+  @timeout(10000)
+  async aLinkConfirmsOnlyTheAddressItWasSentToAndANewLinkEndsTheOld() {
+    const wallet = await this.walletAccount('ana@example.com')
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 10, minute))
+    const send = async (minute: number) => {
+      await this.summaries.sendConfirmation(
+        await this.fresh(wallet),
+        { language: 'en' },
+        at(minute),
+      )
+
+      return this.confirmToken()
+    }
+
+    // A second link ends the first.
+    const first = await send(0)
+    const second = await send(2)
+
+    expect(first).to.not.equal(second)
+    expect((await this.followConfirmation(first)).status).to.equal(404)
+
+    // The profile's email changes before the link is pressed: the link was
+    // for the old address, and confirms nothing.
+    const changed = await this.fresh(wallet)
+
+    changed.email = 'someone-else@example.com'
+    await runPromise(
+      this.container.get<UserManager>('UserManager').saveSingle(changed),
+    )
+    expect((await this.followConfirmation(second)).status).to.equal(404)
+    expect(await this.state(wallet)).to.include({
+      email: 'someone-else@example.com',
+      emailConfirmed: false,
+    })
+
+    // Only the hash of a link's secret is kept.
+    const { summaryEmails } = await this.fresh(wallet)
+
+    expect(JSON.stringify(summaryEmails)).to.not.include(second.slice(22))
+    expect(summaryEmails.confirm?.hash).to.match(/^[0-9a-f]{64}$/)
+  }
+
+  @test()
+  @timeout(10000)
+  async changingTheProfileEmailPausesSummariesAndTheTicksStay() {
+    const wallet = await this.confirmedWallet()
+    const sender = this.container.get<SummarySender>('SummarySender')
+    const quiet = { sent: 0, nothing: 0, missed: 0, failed: 0 }
+
+    expect(
+      (await this.save(wallet, { kinds: ['daily', 'weekly'] })).status,
+    ).to.equal(200)
+
+    // The holder changes the profile's email, as the profile form does.
+    const changed = await this.client(wallet).put('/user', {
+      email: 'new@example.com',
+    })
+
+    expect(changed.status).to.equal(204)
+    expect(await this.state(wallet)).to.include({
+      email: 'new@example.com',
+      emailConfirmed: false,
+      blockedBy: 'email-not-confirmed',
+    })
+    // The ticks stay.
+    expect(await this.ticks(wallet)).to.deep.equal(['daily', 'weekly'])
+
+    // Nothing goes to the unproven address, and the job has nothing to say
+    // of the account, however often it runs.
+    const tomorrow = new Date(Date.now() + 36 * HOUR)
+
+    expect(await sender.run(tomorrow)).to.deep.equal(quiet)
+    expect(await sender.run(new Date(tomorrow.getTime() + DAY))).to.deep.equal(
+      quiet,
+    )
+    expect(this.outbox.sent).to.have.length(0)
+
+    // Confirming the new address brings them back, starting with the next
+    // summary due.
+    const before = Date.now()
+
+    // Two minutes on: the account's last link is a minute old by then.
+    await this.summaries.sendConfirmation(
+      await this.fresh(wallet),
+      { language: 'en' },
+      new Date(Date.now() + 2 * 60000),
+    )
+    expect(this.outbox.sent[0].to).to.equal('new@example.com')
+    expect(
+      (await this.followConfirmation(this.confirmToken())).status,
+    ).to.equal(204)
+    expect(await this.state(wallet)).to.include({
+      emailConfirmed: true,
+      blockedBy: null,
+    })
+    expect(await this.ticks(wallet)).to.deep.equal(['daily', 'weekly'])
+
+    const { since } = await this.stored(wallet)
+
+    expect(Date.parse(since!.daily!)).to.be.at.least(before)
+    expect(Date.parse(since!.weekly!)).to.be.at.least(before)
+
+    // Changed back to an address that was confirmed before, it is proven
+    // again at once: it was the holder's all along.
+    await this.client(wallet).put('/user', { email: 'ana@example.com' })
+    expect(await this.state(wallet)).to.include({ emailConfirmed: false })
+    await this.client(wallet).put('/user', { email: 'New@Example.com' })
+    expect(await this.state(wallet)).to.include({ emailConfirmed: true })
+  }
+
+  @test()
+  @timeout(10000)
+  async anAccountSendsOneLinkAMinuteAndFiveADay() {
+    const wallet = await this.walletAccount('ana@example.com')
+
+    expect((await this.askConfirmation(wallet)).status).to.equal(204)
+
+    const second = await this.askConfirmation(wallet)
+
+    expect(second.status).to.equal(429)
+    expect(second.data).to.include({
+      name: 'SummaryConfirmLimitedException',
+      reason: 'too-soon',
+    })
+    expect(Number(second.headers['retry-after'])).to.be.within(1, 60)
+    expect(this.outbox.sent).to.have.length(1)
+
+    // Five in any 24 hours, counted with the account.
+    const other = await this.walletAccount('ben@example.com')
+    const at = (minutes: number) =>
+      new Date(Date.UTC(2026, 11, 1, 10, 0) + minutes * 60000)
+    const send = async (minutes: number) =>
+      this.summaries
+        .sendConfirmation(
+          await this.fresh(other),
+          { language: 'en' },
+          at(minutes),
+        )
+        .then(
+          () => 'sent',
+          (error: { reason?: string; retryAfterSeconds?: number }) =>
+            `${error.reason} ${error.retryAfterSeconds}`,
+        )
+
+    for (const minutes of [0, 2, 4, 6, 8]) {
+      expect(await send(minutes), String(minutes)).to.equal('sent')
+    }
+    // The sixth waits until the first is 24 hours old.
+    expect(await send(10)).to.equal(`daily-cap ${23 * 3600 + 50 * 60}`)
+    expect(await send(24 * 60 + 1)).to.equal('sent')
+
+    // An email the mail server refused is not one of the five.
+    const third = await this.walletAccount('cy@example.com')
+
+    this.outbox.refuseNext(
+      Object.assign(new Error('Connection refused'), { code: 'ECONNECTION' }),
+    )
+
+    const refused = await this.askConfirmation(third)
+
+    expect(refused.status).to.equal(502)
+    expect(
+      (await this.fresh(third)).summaryEmails.confirms ?? [],
+    ).to.deep.equal([])
+  }
+
+  @test()
+  @timeout(10000)
+  async noConfirmationLinkGoesWhereThereIsNothingToConfirm() {
+    const google = await this.googleAccount()
+    const withoutEmail = await this.walletAccount(null)
+    const confirmed = await this.confirmedWallet()
+    const fresh = await this.walletAccount('dee@example.com')
+
+    // A Google account's address needs no confirming.
+    expect((await this.askConfirmation(google)).status).to.equal(409)
+    expect((await this.askConfirmation(confirmed)).status).to.equal(409)
+
+    const none = await this.askConfirmation(withoutEmail)
+
+    expect(none.status).to.equal(409)
+    expect(none.data).to.include({ reason: 'no-email' })
+
+    for (const body of [{ language: 'fr' }, { language: 'en', to: 'x@y.z' }]) {
+      expect(
+        (await this.askConfirmation(fresh, body)).status,
+        JSON.stringify(body),
+      ).to.equal(400)
+    }
+    expect((await this.askConfirmation(undefined)).status).to.equal(401)
+
+    this.parameters.mail = null
+
+    const noMail = await this.askConfirmation(fresh)
+
+    expect(noMail.status).to.equal(409)
+    expect(noMail.data).to.include({ reason: 'mail-not-set-up' })
+    this.parameters.mail = this.savedMail
+
+    expect(this.outbox.sent).to.have.length(0)
+    // None of these was the account's one link for the minute.
+    expect((await this.askConfirmation(fresh)).status).to.equal(204)
+  }
+
+  @test()
+  @timeout(10000)
+  async onlyALinkThisServerSentConfirmsAnything() {
+    const wallet = await this.walletAccount('ana@example.com')
+    const other = await this.walletAccount('ben@example.com')
+
+    expect((await this.askConfirmation(wallet)).status).to.equal(204)
+
+    const token = this.confirmToken()
+    const links = this.container.get<SummaryLinks>('SummaryLinks')
+
+    for (const wrong of [
+      // One letter off, a secret of this server's for another account, the
+      // right secret under another account, and no link at all.
+      token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A'),
+      links.newConfirm(wallet.id).token,
+      links.newConfirm(other.id).token.slice(0, 22) + token.slice(22),
+      links.unsubscribeToken(wallet.id, 'daily'),
+      'not-a-link',
+    ]) {
+      expect((await this.followConfirmation(wrong)).status, wrong).to.equal(404)
+    }
+    for (const body of [{}, { token: 5 }, { token, email: 'x@example.com' }]) {
+      expect(
+        (await this.client().post('/summary-emails/confirmation/confirm', body))
+          .status,
+        JSON.stringify(body),
+      ).to.equal(400)
+    }
+    expect(await this.state(wallet)).to.include({ emailConfirmed: false })
+    expect(await this.state(other)).to.include({ emailConfirmed: false })
+
+    // The real one still works after all of that.
+    expect((await this.followConfirmation(token)).status).to.equal(204)
+  }
+
+  /** A confirmed address is the holder's to prove, never to claim. */
+  @test()
+  @timeout(10000)
+  async aProfileSaveCannotCallAnAddressConfirmed() {
+    const wallet = await this.walletAccount('ana@example.com')
+
+    await this.project(wallet, 'Mobile app')
+
+    const saved = await this.client(wallet).put('/user', {
+      email: 'victim@example.com',
+      summaryEmails: {
+        confirmedEmail: 'victim@example.com',
+        since: { daily: '2026-01-01T00:00:00.000Z' },
+        timeZone: 'UTC',
+      },
+    })
+
+    expect(saved.status).to.be.oneOf([204, 400])
+    expect(await this.state(wallet)).to.include({
+      emailConfirmed: false,
+      blockedBy: 'email-not-confirmed',
+    })
+    expect(await this.stored(wallet)).to.deep.equal({})
+  }
+
+  @test()
+  @timeout(10000)
+  async aConfirmationLinksSecretAndAddressStayOutOfTheLog() {
+    const wallet = await this.walletAccount('ana.private@example.com')
+    const logger = this.container.get<ILogger>('ILogger')
+    const { info, warn, error } = logger
+    const logged: unknown[] = []
+    const keep = (...entry: unknown[]) => {
+      logged.push(entry)
+    }
+
+    logger.info = keep
+    logger.warn = keep
+    logger.error = keep
+
+    let token = ''
+
+    try {
+      await this.askConfirmation(wallet)
+      token = this.confirmToken()
+      await this.followConfirmation(`${token}x`)
+      await this.client().get(`/summary-emails/confirmation/${token}`)
+      await this.followConfirmation(token)
+      // The line is written once the response has gone out.
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    } finally {
+      logger.info = info
+      logger.warn = warn
+      logger.error = error
+    }
+
+    const all = JSON.stringify(logged)
+
+    expect(all).to.include('/api/summary-emails/confirmation')
+    expect(all).to.include('Email sent')
+    expect(all).to.not.include(token)
+    expect(all).to.not.include(token.slice(22))
+    expect(all).to.not.include('ana.private@example.com')
   }
 }

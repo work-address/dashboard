@@ -176,6 +176,15 @@ const summaryTest = (
   body: { timeZone: 'Europe/Lisbon', language: 'en', ...fields },
 })
 
+/** "Send confirmation link", as the dashboard asks for one. */
+const summaryConfirmation = (
+  fields: Record<string, unknown> = {},
+): ContractRequest => ({
+  method: 'post',
+  path: '/summary-emails/confirmation',
+  body: { language: 'en', ...fields },
+})
+
 /** The tab saved with the daily ticked, in Tokyo's time and in Japanese. */
 const summarySave = (
   fields: Record<string, unknown> = {},
@@ -1973,6 +1982,72 @@ export const CONTRACT_SCENARIOS: ContractScenario[] = [
     request: () => ({
       method: 'post',
       path: '/summary-emails/unsubscribe/not-a-link',
+    }),
+    status: 404,
+  },
+  {
+    name: 'a wallet account is sent one confirmation link a minute',
+    as: 'owner',
+    request: () => summaryConfirmation(),
+    status: 204,
+    after: {
+      as: 'owner',
+      request: () => summaryConfirmation(),
+      status: 429,
+      check: (body) =>
+        body.reason === 'too-soon' ? undefined : `refused for ${body.reason}`,
+    },
+  },
+  {
+    name: 'asking for a confirmation link confirms nothing',
+    as: 'owner',
+    request: () => summaryConfirmation(),
+    status: 204,
+    after: {
+      as: 'owner',
+      request: summaryState,
+      status: 200,
+      check: (body) =>
+        body.emailConfirmed === false &&
+        body.blockedBy === 'email-not-confirmed'
+          ? undefined
+          : `the tab is told ${JSON.stringify(body)}`,
+    },
+  },
+  {
+    name: 'a Google account’s address needs no confirming',
+    as: 'googleOwner',
+    request: () => summaryConfirmation(),
+    status: 409,
+    after: {
+      as: 'googleOwner',
+      request: summaryState,
+      status: 200,
+      check: (body) =>
+        body.emailConfirmed === true
+          ? undefined
+          : `the tab is told ${JSON.stringify(body)}`,
+    },
+  },
+  {
+    name: 'a confirmation link is in one of the dashboard’s languages',
+    as: 'owner',
+    request: () => summaryConfirmation({ language: 'fr' }),
+    status: 400,
+  },
+  {
+    name: 'a confirmation link is asked for by its own account',
+    as: 'anyone',
+    request: () => summaryConfirmation(),
+    status: 401,
+  },
+  {
+    name: 'a confirmation link nobody was sent confirms nothing',
+    as: 'anyone',
+    request: () => ({
+      method: 'post',
+      path: '/summary-emails/confirmation/confirm',
+      body: { token: 'not-a-link' },
     }),
     status: 404,
   },

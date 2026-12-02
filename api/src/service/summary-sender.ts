@@ -7,7 +7,6 @@ import { ILogger } from '@/model/logging'
 import { SUMMARY_KINDS, SummaryKind } from '@/model/summary-email'
 import { SummaryEmailRecordRepository } from '@/repository/summary-email-record-repository'
 import { UserRepository } from '@/repository/user-repository'
-import { AccountAddress } from '@/service/account-address'
 import { ErrorFormatter } from '@/service/error-formatter'
 import { Mailer } from '@/service/mailer'
 import { Plan } from '@/service/plan'
@@ -15,6 +14,7 @@ import { SummaryEmail } from '@/service/summary-email'
 import { SummaryFigures } from '@/service/summary-figures'
 import { SummaryLinks } from '@/service/summary-links'
 import { SummaryPeriod } from '@/service/summary-period'
+import { SummaryRecipient } from '@/service/summary-recipient'
 import { ISummaryDue, SummarySchedule } from '@/service/summary-schedule'
 
 /** What one run did, by what became of each summary it handled. */
@@ -137,8 +137,12 @@ export class SummarySender {
         continue
       }
       // An owner with no proven address is paused, not failing: nothing is
-      // sent, recorded or logged until there is one.
-      if (!AccountAddress.isEmail(owner.address ?? '')) continue
+      // sent, recorded or logged until there is one. A wallet account is
+      // there from the moment its profile email changes until the new one
+      // is confirmed.
+      const to = SummaryRecipient.proven(owner)
+
+      if (!to) continue
 
       const due = SummarySchedule.latest(kind, now, timeZone)
       const before = SummarySchedule.before(kind, due)
@@ -155,7 +159,7 @@ export class SummarySender {
           } else if (now.getTime() >= due.until.getTime()) {
             done.missed += await this.lapse(owner, kind, due)
           } else {
-            done[await this.deliver(owner, kind, due, now)]++
+            done[await this.deliver(owner, to, kind, due, now)]++
           }
         }
       } catch (error) {
@@ -209,6 +213,7 @@ export class SummarySender {
    */
   private async deliver(
     owner: User,
+    to: string,
     kind: SummaryKind,
     { period }: ISummaryDue,
     now: Date,
@@ -229,7 +234,7 @@ export class SummarySender {
 
     await this.mailer.send({
       kind: `summary-${kind}`,
-      to: owner.address,
+      to,
       headers: {
         // The same for every attempt at this summary, so a second copy of
         // one that did leave can be dropped by the mail service.

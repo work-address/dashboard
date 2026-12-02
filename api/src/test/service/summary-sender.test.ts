@@ -436,8 +436,8 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     const wallet = await this.userFixture.createUser()
     const ticked = await this.owner('2026-11-09T23:30:00Z')
 
-    // A wallet account cannot tick one yet; were a tick there all the same,
-    // nothing would go to an address nobody has confirmed.
+    // A wallet account whose profile email nobody has confirmed: its ticks
+    // may stay from when it was, and nothing goes to the address.
     const walletProject = await this.projects.createPersonal(wallet, 60)
 
     await this.conn.getRepository(User).update(wallet.id, {
@@ -852,5 +852,51 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     ])
     expect(this.outbox.sent[0].text).to.include('Stop the weekly summary')
     expect(this.outbox.sent[0].text).to.not.include(token)
+  }
+
+  /** "Address": a wallet account's profile email, once it is confirmed. */
+  @test()
+  @timeout(10000)
+  async aWalletAccountsSummaryGoesToItsConfirmedProfileEmail() {
+    const created = await this.userFixture.createUser()
+
+    created.email = 'Ana@Example.com'
+
+    const wallet = await runPromise(
+      this.container.get<UserManager>('UserManager').saveSingle(created),
+    )
+    const project = await this.projects.createPersonal(wallet, 60)
+    const settings = (confirmedEmail?: string) =>
+      this.conn.getRepository(User).update(wallet.id, {
+        summaryEmails: {
+          since: { daily: '2026-11-09T12:00:00.000Z' },
+          timeZone: 'Asia/Tokyo',
+          language: 'en',
+          ...(confirmedEmail ? { confirmedEmail } : {}),
+        },
+      })
+
+    await this.track(project, wallet, '2026-11-10T03:00:00Z')
+    await this.track(project, wallet, '2026-11-11T03:00:00Z')
+
+    // Confirmed is the address the profile holds now, whatever its case.
+    await settings('ana@example.com')
+    expect(await this.sender.run(at('2026-11-10T23:00:00Z'))).to.include({
+      sent: 1,
+    })
+    expect(this.outbox.sent.map((mail) => mail.to)).to.deep.equal([
+      'Ana@Example.com',
+    ])
+
+    // Another address was confirmed, not this one: nothing goes.
+    await settings('someone-else@example.com')
+    this.outbox.clear()
+    expect(await this.sender.run(at('2026-11-11T23:00:00Z'))).to.deep.equal({
+      sent: 0,
+      nothing: 0,
+      missed: 0,
+      failed: 0,
+    })
+    expect(this.outbox.sent).to.have.length(0)
   }
 }

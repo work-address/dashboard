@@ -286,6 +286,7 @@ export type SummarySettingsDto = {
 
 export type SummaryEmailStateDto = {
     email?: string | null;
+    emailConfirmed: boolean;
     blockedBy?: 'mail-not-set-up' | 'no-project' | 'no-email' | 'email-not-confirmed' | null;
     timeZone?: string | null;
     kinds: Array<SummaryKindStateDto>;
@@ -302,6 +303,10 @@ export type SummaryLinkDto = {
 
 export type SummaryUnsubscribedDto = {
     kind: 'daily' | 'weekly' | 'monthly';
+};
+
+export type SummaryConfirmationDto = {
+    language: 'en' | 'es' | 'ja' | 'ru' | 'zh';
 };
 
 export type AuthForgotPasswordDto = {
@@ -1416,6 +1421,32 @@ export type SummaryEmailControllerSendTestResponses = {
 };
 
 export type SummaryEmailControllerSendTestResponse = SummaryEmailControllerSendTestResponses[keyof SummaryEmailControllerSendTestResponses];
+
+export type SummaryEmailControllerSendConfirmationData = {
+    body: SummaryConfirmationDto;
+    path?: never;
+    query?: never;
+    url: '/api/summary-emails/confirmation';
+};
+
+export type SummaryEmailControllerSendConfirmationResponses = {
+    204: void;
+};
+
+export type SummaryEmailControllerSendConfirmationResponse = SummaryEmailControllerSendConfirmationResponses[keyof SummaryEmailControllerSendConfirmationResponses];
+
+export type SummaryEmailControllerConfirmData = {
+    body: SummaryLinkDto;
+    path?: never;
+    query?: never;
+    url: '/api/summary-emails/confirmation/confirm';
+};
+
+export type SummaryEmailControllerConfirmResponses = {
+    204: void;
+};
+
+export type SummaryEmailControllerConfirmResponse = SummaryEmailControllerConfirmResponses[keyof SummaryEmailControllerConfirmResponses];
 
 export type SummaryEmailControllerUnsubscribeData = {
     body: SummaryLinkDto;

@@ -52,6 +52,16 @@ export interface ISummaryWording {
   emailSettings: string
   /** An agent that is off its person's list: the dashboard's `agents.charts.unnamed`. */
   removedAgent: string
+  /** The email that confirms a wallet account's profile email. */
+  confirm: {
+    subject: string
+    title: string
+    /** Which account asked: `{{account}}`. */
+    asked: string
+    button: string
+    once: string
+    ignore: string
+  }
 }
 
 const WORDING: Record<SummaryLanguage, ISummaryWording> = {
@@ -94,6 +104,16 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
     },
     emailSettings: 'Email settings',
     removedAgent: 'Removed agent',
+    confirm: {
+      subject: 'Confirm your email for Work Address summaries',
+      title: 'Confirm your email',
+      asked:
+        'The Work Address account {{account}} asked to get its email summaries at this address.',
+      button: 'Confirm this address',
+      once: 'The link works once, for 24 hours.',
+      ignore:
+        'If you did not ask for this, ignore this email and nothing will be sent.',
+    },
   },
   es: {
     locale: 'es',
@@ -134,6 +154,15 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
     },
     emailSettings: 'Ajustes de correo',
     removedAgent: 'Agente eliminado',
+    confirm: {
+      subject: 'Confirma tu correo para los resúmenes de Work Address',
+      title: 'Confirma tu correo',
+      asked:
+        'La cuenta de Work Address {{account}} pidió recibir sus resúmenes por correo en esta dirección.',
+      button: 'Confirmar esta dirección',
+      once: 'El enlace funciona una sola vez, durante 24 horas.',
+      ignore: 'Si no lo pediste, ignora este correo y no se enviará nada.',
+    },
   },
   ja: {
     locale: 'ja',
@@ -175,6 +204,16 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
     },
     emailSettings: 'メール設定',
     removedAgent: '削除されたエージェント',
+    confirm: {
+      subject: 'Work Address のサマリー用メールアドレスの確認',
+      title: 'メールアドレスの確認',
+      asked:
+        'Work Address のアカウント {{account}} が、このアドレスでメールサマリーを受け取るよう申請しました。',
+      button: 'このアドレスを確認する',
+      once: 'このリンクは 24 時間以内に 1 回だけ使えます。',
+      ignore:
+        '心当たりがない場合は、このメールを無視してください。何も送信されません。',
+    },
   },
   ru: {
     locale: 'ru',
@@ -215,6 +254,16 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
     },
     emailSettings: 'Настройки писем',
     removedAgent: 'Удалённый агент',
+    confirm: {
+      subject: 'Подтвердите почту для сводок Work Address',
+      title: 'Подтвердите почту',
+      asked:
+        'Аккаунт Work Address {{account}} запросил отправку сводок на этот адрес.',
+      button: 'Подтвердить этот адрес',
+      once: 'Ссылка работает один раз, в течение 24 часов.',
+      ignore:
+        'Если вы этого не запрашивали, проигнорируйте это письмо, и ничего отправляться не будет.',
+    },
   },
   zh: {
     locale: 'zh-CN',
@@ -255,6 +304,14 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
     },
     emailSettings: '邮件设置',
     removedAgent: '已移除的智能体',
+    confirm: {
+      subject: '确认用于接收 Work Address 摘要的邮箱',
+      title: '确认你的邮箱',
+      asked: 'Work Address 账户 {{account}} 申请在此地址接收邮件摘要。',
+      button: '确认此地址',
+      once: '此链接仅可使用一次，24 小时内有效。',
+      ignore: '如果这不是你的操作，请忽略此邮件，我们不会发送任何内容。',
+    },
   },
 }
 

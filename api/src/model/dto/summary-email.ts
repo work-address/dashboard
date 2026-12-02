@@ -86,6 +86,12 @@ export class SummaryEmailStateDto implements ISummaryEmailState {
   @JSONSchema({ type: 'string', nullable: true })
   email: string | null
 
+  /**
+   * Whether that address is proven the caller's own: always for a Google
+   * account, and for a wallet account once its profile email is confirmed.
+   */
+  @IsBoolean() emailConfirmed: boolean
+
   /** Why no summary can be sent for now; null when one can. */
   @IsOptional()
   @IsIn(SUMMARY_EMAIL_BLOCKS)
@@ -128,4 +134,10 @@ export class SummaryLinkDto {
 /** What a summary's unsubscribe link switched off. */
 export class SummaryUnsubscribedDto {
   @IsIn(SUMMARY_KINDS) kind: SummaryKind
+}
+
+/** What "Send confirmation link" asks for. */
+export class SummaryConfirmationDto {
+  /** The language the dashboard is showing: the email is written in it. */
+  @IsIn(SUMMARY_LANGUAGES) language: SummaryLanguage
 }

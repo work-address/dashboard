@@ -30,6 +30,8 @@ export class UserManager {
       // not overwrite a simultaneous agent or privacy-settings update.
       delete (edited as Partial<User>).agents
       delete (edited as Partial<User>).personalRedactionRules
+      // The Email summaries tab, its links and the timed job write these.
+      delete (edited as Partial<User>).summaryEmails
       // Mail for a Google account goes to the address Google proved.
       if (user.googleSub) edited.email = null
 

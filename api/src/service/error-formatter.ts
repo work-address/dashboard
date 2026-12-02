@@ -5,6 +5,7 @@ import MobileTimeNotAllowedException from '@/exception/mobile-time-not-allowed-e
 import ProjectUnavailableException from '@/exception/project-unavailable-exception'
 import RetentionExceededException from '@/exception/retention-exceeded-exception'
 import SharedReportGoneException from '@/exception/shared-report-gone-exception'
+import SummaryConfirmLimitedException from '@/exception/summary-confirm-limited-exception'
 import SummaryEmailUnavailableException from '@/exception/summary-email-unavailable-exception'
 import SummaryTestLimitedException from '@/exception/summary-test-limited-exception'
 
@@ -67,7 +68,8 @@ export class ErrorFormatter {
       error instanceof SharedReportGoneException ||
       error instanceof MailFailedException ||
       error instanceof SummaryEmailUnavailableException ||
-      error instanceof SummaryTestLimitedException
+      error instanceof SummaryTestLimitedException ||
+      error instanceof SummaryConfirmLimitedException
     ) {
       errorFormatted.reason = error.reason
     }

@@ -787,6 +787,10 @@ export class SummaryEmailTest {
           dashboard[`summaryEmails.kinds.${kind}.label`],
         )
       }
+      // The confirmation email's button and the page's own say the same.
+      expect(wording.confirm.button, language).to.equal(
+        dashboard['summaryEmails.confirm.page.button'],
+      )
       // A week reads on the tab's status line as it does in the email.
       expect(wording.weekInMonth, language).to.equal(
         dashboard['summaryEmails.period.weekInMonth'],

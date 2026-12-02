@@ -17,8 +17,10 @@ import { App } from '@/app/app'
 import { CurrentUser } from '@/decorator/current-user'
 import { OpenAPIExtended } from '@/decorator/openapi/openapi-extended'
 import { User } from '@/entity/user'
+import SummaryConfirmLimitedException from '@/exception/summary-confirm-limited-exception'
 import SummaryTestLimitedException from '@/exception/summary-test-limited-exception'
 import {
+  SummaryConfirmationDto,
   SummaryEmailStateDto,
   SummaryLinkDto,
   SummarySettingsDto,
@@ -90,15 +92,58 @@ export class SummaryEmailController {
     @Body(strict) request: SummaryTestDto,
     @Res() response: express.Response,
   ): Promise<void> {
-    try {
-      await this.summaries.sendTest(user, request)
-    } catch (error) {
-      if (error instanceof SummaryTestLimitedException) {
-        response.setHeader('Retry-After', error.retryAfterSeconds)
-      }
+    await this.limited(response, () => this.summaries.sendTest(user, request))
+  }
 
-      throw error
-    }
+  @Authorized([EUserRole.ROLE_USER])
+  @Post('/confirmation')
+  @HttpCode(204)
+  @OnUndefined(204)
+  @OpenAPIExtended({
+    summary:
+      "Send the caller's wallet account a link that confirms its profile email, which works once, for 24 hours. At most one a minute and five in 24 hours",
+    body: { schema: SummaryConfirmationDto },
+    response: {
+      schema: {},
+      options: { emptyBody: true, statusCode: 204 },
+    },
+  })
+  async sendConfirmation(
+    @CurrentUser() user: User,
+    @Body(strict) request: SummaryConfirmationDto,
+    @Res() response: express.Response,
+  ): Promise<void> {
+    await this.limited(response, () =>
+      this.summaries.sendConfirmation(user, request),
+    )
+  }
+
+  /**
+   * Open to anyone with the link, from the page a confirmation email's
+   * button leads to, once its own button is pressed: a mail scanner that
+   * opens the link presses nothing. No session is read.
+   */
+  @Post('/confirmation/confirm')
+  @HttpCode(204)
+  @OnUndefined(204)
+  @OpenAPIExtended({
+    summary:
+      'Confirm the profile email a confirmation link was sent to. No sign-in. 404 for a link that is unknown, used, older than 24 hours, or sent to an address the profile no longer holds',
+    operation: { security: [] },
+    body: { schema: SummaryLinkDto },
+    response: {
+      schema: {},
+      options: { emptyBody: true, statusCode: 204 },
+    },
+  })
+  async confirm(
+    @Body(strict) link: SummaryLinkDto,
+    @Req() request: express.Request,
+    @Res() response: express.Response,
+  ): Promise<void> {
+    this.takeLink(request, response)
+
+    await this.summaries.confirm(link.token)
   }
 
   /**
@@ -149,6 +194,25 @@ export class SummaryEmailController {
     this.takeLink(request, response)
 
     return this.summaries.unsubscribe(token)
+  }
+
+  /** Says when the next may go, where an account has had its share. */
+  private async limited(
+    response: express.Response,
+    send: () => Promise<void>,
+  ): Promise<void> {
+    try {
+      await send()
+    } catch (error) {
+      if (
+        error instanceof SummaryTestLimitedException ||
+        error instanceof SummaryConfirmLimitedException
+      ) {
+        response.setHeader('Retry-After', error.retryAfterSeconds)
+      }
+
+      throw error
+    }
   }
 
   /** One address may follow only so many links at once. */

@@ -1,11 +1,16 @@
 import { inject, injectable } from 'inversify'
-import { BadRequestError, NotFoundError } from 'routing-controllers'
+import { BadRequestError, HttpError, NotFoundError } from 'routing-controllers'
 
 import { User } from '@/entity/user'
+import SummaryConfirmLimitedException from '@/exception/summary-confirm-limited-exception'
 import SummaryEmailUnavailableException from '@/exception/summary-email-unavailable-exception'
 import SummaryTestLimitedException from '@/exception/summary-test-limited-exception'
 import { IConfigParameters } from '@/model/config'
-import { SummarySettingsDto, SummaryTestDto } from '@/model/dto/summary-email'
+import {
+  SummaryConfirmationDto,
+  SummarySettingsDto,
+  SummaryTestDto,
+} from '@/model/dto/summary-email'
 import {
   ISummaryEmailState,
   SUMMARY_KINDS,
@@ -15,19 +20,23 @@ import {
 import { ProjectRepository } from '@/repository/project-repository'
 import { SummaryEmailRecordRepository } from '@/repository/summary-email-record-repository'
 import { UserRepository } from '@/repository/user-repository'
-import { AccountAddress } from '@/service/account-address'
 import { runPromise } from '@/service/effect-bridge'
 import { Mailer } from '@/service/mailer'
 import { Plan } from '@/service/plan'
+import { SummaryConfirmEmail } from '@/service/summary-confirm-email'
+import { SummaryConfirmLimit } from '@/service/summary-confirm-limit'
 import { SummaryEmail } from '@/service/summary-email'
 import { SummaryFigures } from '@/service/summary-figures'
 import { SummaryLinks } from '@/service/summary-links'
 import { SummaryPeriod } from '@/service/summary-period'
+import { SummaryRecipient } from '@/service/summary-recipient'
 import { SummarySchedule } from '@/service/summary-schedule'
 import { SummaryTestLimit } from '@/service/summary-test-limit'
 
 /** How many test emails an account may send in any 24 hours. */
 const TESTS_A_DAY = 5
+/** And how many confirmation links. */
+const CONFIRMS_A_DAY = 5
 const DAY_MS = 86_400_000
 
 /**
@@ -47,13 +56,14 @@ export class SummaryEmailManager {
   @inject('SummaryFigures') protected figures: SummaryFigures
   @inject('SummaryLinks') protected links: SummaryLinks
   @inject('SummaryTestLimit') protected limit: SummaryTestLimit
+  @inject('SummaryConfirmLimit') protected confirmLimit: SummaryConfirmLimit
   @inject('parameters') protected parameters: IConfigParameters
 
   /**
    * Where an account's summaries go, and what stands in the way of sending
    * one. The address is proven: a Google account's is its sign-in email,
-   * which Google verified; a wallet account's is its profile email, which
-   * nothing confirms yet, so for now it gets no summary.
+   * which Google verified; a wallet account's is its profile email, once
+   * its holder has confirmed it through a link sent to it.
    */
   public async state(user: User): Promise<ISummaryEmailState> {
     const settings = user.summaryEmails ?? {}
@@ -170,20 +180,135 @@ export class SummaryEmailManager {
   /** Where the account's summaries go, and what stands in the way of one. */
   private async recipient(
     user: User,
-  ): Promise<Pick<ISummaryEmailState, 'email' | 'blockedBy'>> {
-    const email = user.contactEmail
+  ): Promise<
+    Pick<ISummaryEmailState, 'email' | 'emailConfirmed' | 'blockedBy'>
+  > {
+    const to = {
+      email: user.contactEmail,
+      emailConfirmed: SummaryRecipient.proven(user) !== null,
+    }
 
-    if (!this.mailer.isSetUp()) return { email, blockedBy: 'mail-not-set-up' }
+    if (!this.mailer.isSetUp()) return { ...to, blockedBy: 'mail-not-set-up' }
 
     const owned = await runPromise(this.projects.findOwnedIds(user))
 
-    if (!owned.length) return { email, blockedBy: 'no-project' }
-    if (!email) return { email, blockedBy: 'no-email' }
-    if (!AccountAddress.isEmail(user.address ?? '')) {
-      return { email, blockedBy: 'email-not-confirmed' }
+    if (!owned.length) return { ...to, blockedBy: 'no-project' }
+    if (!to.email) return { ...to, blockedBy: 'no-email' }
+    if (!to.emailConfirmed) return { ...to, blockedBy: 'email-not-confirmed' }
+
+    return { ...to, blockedBy: null }
+  }
+
+  /**
+   * Sends a wallet account the link that confirms its profile email
+   * ("Confirming a wallet account's email"), in the language the dashboard
+   * is showing. The link works once, for 24 hours, for the address it was
+   * sent to, and a new one ends the one before. At most one a minute and
+   * five in any 24 hours, so the button cannot flood a mailbox.
+   */
+  public async sendConfirmation(
+    user: User,
+    request: SummaryConfirmationDto,
+    now = new Date(),
+  ): Promise<void> {
+    const mail = this.parameters.mail
+
+    if (!mail || !this.mailer.isSetUp()) {
+      throw new SummaryEmailUnavailableException('mail-not-set-up')
+    }
+    // A Google account's address needs no confirming, and one that is
+    // confirmed needs none again.
+    if (SummaryRecipient.proven(user)) {
+      throw new HttpError(409, 'This address is already confirmed')
+    }
+    if (!user.email) throw new SummaryEmailUnavailableException('no-email')
+
+    const dayAgo = now.getTime() - DAY_MS
+    const confirms = (user.summaryEmails?.confirms ?? []).filter(
+      (sentAt) => Date.parse(sentAt) > dayAgo,
+    )
+
+    if (confirms.length >= CONFIRMS_A_DAY) {
+      throw new SummaryConfirmLimitedException(
+        'daily-cap',
+        Math.ceil((Date.parse(confirms[0]) - dayAgo) / 1000),
+      )
     }
 
-    return { email, blockedBy: null }
+    this.confirmLimit.take(user.id, now.getTime())
+
+    const { token, hash } = this.links.newConfirm(user.id)
+
+    await this.mailer.send({
+      kind: 'summary-confirm',
+      to: user.email,
+      ...SummaryConfirmEmail.of({
+        language: request.language,
+        account: user.address,
+        url: SummaryLinks.confirmPage(mail.publicUrl, token),
+      }),
+    })
+
+    // Kept once the mail server has taken the email: the hash of the
+    // link's secret, never the secret itself.
+    user.summaryEmails = {
+      ...user.summaryEmails,
+      confirm: {
+        hash,
+        email: user.email.trim().toLowerCase(),
+        expiresAt: new Date(now.getTime() + DAY_MS).toISOString(),
+      },
+      confirms: [...confirms, now.toISOString()],
+    }
+    await this.users
+      .getRepo()
+      .update(user.id, { summaryEmails: user.summaryEmails })
+  }
+
+  /**
+   * Confirms the profile email a confirmation link was sent to. The link
+   * is all it takes: no session is read. It works once, for 24 hours, and
+   * only while the profile still holds the address it was sent to; anything
+   * else is answered alike, with 404. Kinds that were ticked while the
+   * address was unproven start with the next summary due.
+   */
+  public async confirm(token: string, now = new Date()): Promise<void> {
+    const link = this.links.readConfirm(token)
+    const user = link
+      ? await this.users.getRepo().findOneBy({ id: link.userId })
+      : null
+    const sent = user?.summaryEmails?.confirm
+    const expiresAt = Date.parse(sent?.expiresAt ?? '')
+
+    if (
+      !link ||
+      !user ||
+      !sent ||
+      !SummaryLinks.sameHash(sent.hash, link.hash) ||
+      Number.isNaN(expiresAt) ||
+      now.getTime() >= expiresAt ||
+      !user.email ||
+      !SummaryRecipient.same(user.email, sent.email)
+    ) {
+      throw new NotFoundError('This link does not work')
+    }
+
+    // Used: the link works once.
+    const settings = { ...user.summaryEmails }
+
+    delete settings.confirm
+    await this.users.getRepo().update(user.id, {
+      summaryEmails: {
+        ...settings,
+        confirmedEmail: sent.email,
+        since: Object.fromEntries(
+          Object.keys(settings.since ?? {}).map((kind) => [
+            kind,
+            now.toISOString(),
+          ]),
+        ),
+      },
+    })
   }
 
   /**

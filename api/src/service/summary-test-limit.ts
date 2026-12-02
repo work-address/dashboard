@@ -23,12 +23,15 @@ export class SummaryTestLimit {
   public take(userId: string, now = Date.now()): void {
     const retryAfter = this.retryAfterSeconds(userId, now)
 
-    if (retryAfter > 0) {
-      throw new SummaryTestLimitedException('too-soon', retryAfter)
-    }
+    if (retryAfter > 0) this.refuse(retryAfter)
 
     this.sentAt.set(userId, now)
     if (this.sentAt.size > MAX_ACCOUNTS) this.forgetOld(now)
+  }
+
+  /** Says no, in the words of what is being limited. */
+  protected refuse(retryAfterSeconds: number): never {
+    throw new SummaryTestLimitedException('too-soon', retryAfterSeconds)
   }
 
   /** Seconds until the account may send another; none when it may now. */
