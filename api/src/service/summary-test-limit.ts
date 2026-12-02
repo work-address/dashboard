@@ -1,5 +1,6 @@
 import { injectable } from 'inversify'
-import { HttpError } from 'routing-controllers'
+
+import SummaryTestLimitedException from '@/exception/summary-test-limited-exception'
 
 /** One test email a minute for an account. */
 const EVERY_MS = 60_000
@@ -7,11 +8,11 @@ const EVERY_MS = 60_000
 const MAX_ACCOUNTS = 10_000
 
 /**
- * How often an account may send itself a test summary
- * (docs/summary-emails.md, "The test email"): once a minute, so the button
- * cannot flood a mailbox or the mail server. Kept in this process, as the
- * shared report's limit is: it is a brake on one account, not a count that
- * has to agree between instances.
+ * How often an account may try to send itself a test summary
+ * (docs/summary-emails.md, "The test email"): once a minute. Kept in this
+ * process, as the shared report's limit is: it is a brake on one account,
+ * not a count that has to agree between instances. The five a day an
+ * account may send are counted with the account, in the database.
  */
 @injectable()
 export class SummaryTestLimit {
@@ -20,8 +21,10 @@ export class SummaryTestLimit {
 
   /** Takes the account's test for this minute, or refuses with 429. */
   public take(userId: string, now = Date.now()): void {
-    if (this.retryAfterSeconds(userId, now) > 0) {
-      throw new HttpError(429, 'RATE_LIMITED')
+    const retryAfter = this.retryAfterSeconds(userId, now)
+
+    if (retryAfter > 0) {
+      throw new SummaryTestLimitedException('too-soon', retryAfter)
     }
 
     this.sentAt.set(userId, now)

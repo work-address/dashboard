@@ -3,6 +3,7 @@ import { BadRequestError } from 'routing-controllers'
 
 import { User } from '@/entity/user'
 import SummaryEmailUnavailableException from '@/exception/summary-email-unavailable-exception'
+import SummaryTestLimitedException from '@/exception/summary-test-limited-exception'
 import { IConfigParameters } from '@/model/config'
 import { SummarySettingsDto, SummaryTestDto } from '@/model/dto/summary-email'
 import { ISummaryEmailState, SUMMARY_KINDS } from '@/model/summary-email'
@@ -16,6 +17,10 @@ import { SummaryEmail } from '@/service/summary-email'
 import { SummaryFigures } from '@/service/summary-figures'
 import { SummaryPeriod } from '@/service/summary-period'
 import { SummaryTestLimit } from '@/service/summary-test-limit'
+
+/** How many test emails an account may send in any 24 hours. */
+const TESTS_A_DAY = 5
+const DAY_MS = 86_400_000
 
 /**
  * Summary emails (docs/summary-emails.md): an owner's tracked time on the
@@ -33,11 +38,6 @@ export class SummaryEmailManager {
   @inject('SummaryFigures') protected figures: SummaryFigures
   @inject('SummaryTestLimit') protected limit: SummaryTestLimit
   @inject('parameters') protected parameters: IConfigParameters
-
-  /** Seconds until this account may send itself another test. */
-  public testRetryAfterSeconds(user: User): number {
-    return this.limit.retryAfterSeconds(user.id)
-  }
 
   /**
    * Where an account's summaries go, and what stands in the way of sending
@@ -98,6 +98,7 @@ export class SummaryEmailManager {
     }
 
     user.summaryEmails = {
+      ...user.summaryEmails,
       since: Object.fromEntries(
         settings.kinds.map((kind) => [kind, before[kind] ?? now.toISOString()]),
       ),
@@ -151,8 +152,23 @@ export class SummaryEmailManager {
       throw new SummaryEmailUnavailableException(blockedBy ?? 'no-email')
     }
 
+    // Five in any 24 hours, counted with the account so a restart does not
+    // start the count again: a mail service allows only so many emails a
+    // day, and one account must not use up every owner's.
+    const dayAgo = now.getTime() - DAY_MS
+    const tests = (user.summaryEmails?.tests ?? []).filter(
+      (sentAt) => Date.parse(sentAt) > dayAgo,
+    )
+
+    if (tests.length >= TESTS_A_DAY) {
+      throw new SummaryTestLimitedException(
+        'daily-cap',
+        Math.ceil((Date.parse(tests[0]) - dayAgo) / 1000),
+      )
+    }
+
     // After the refusals above, so a press that could send nothing is not
-    // the account's one test for the minute.
+    // the account's one try for the minute.
     this.limit.take(user.id, now.getTime())
 
     const period = SummaryPeriod.yesterday(now, request.timeZone)
@@ -170,5 +186,15 @@ export class SummaryEmailManager {
         sentBecause: 'test',
       }),
     })
+
+    // Only an email the mail server accepted counts towards the five, so
+    // whoever is still setting the server up can keep trying.
+    user.summaryEmails = {
+      ...user.summaryEmails,
+      tests: [...tests, now.toISOString()],
+    }
+    await this.users
+      .getRepo()
+      .update(user.id, { summaryEmails: user.summaryEmails })
   }
 }

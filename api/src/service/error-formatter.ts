@@ -6,6 +6,7 @@ import ProjectUnavailableException from '@/exception/project-unavailable-excepti
 import RetentionExceededException from '@/exception/retention-exceeded-exception'
 import SharedReportGoneException from '@/exception/shared-report-gone-exception'
 import SummaryEmailUnavailableException from '@/exception/summary-email-unavailable-exception'
+import SummaryTestLimitedException from '@/exception/summary-test-limited-exception'
 
 /** All a client learns of an error nobody meant it to read. */
 const UNEXPECTED = {
@@ -65,7 +66,8 @@ export class ErrorFormatter {
     if (
       error instanceof SharedReportGoneException ||
       error instanceof MailFailedException ||
-      error instanceof SummaryEmailUnavailableException
+      error instanceof SummaryEmailUnavailableException ||
+      error instanceof SummaryTestLimitedException
     ) {
       errorFormatted.reason = error.reason
     }

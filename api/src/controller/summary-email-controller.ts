@@ -15,6 +15,7 @@ import { App } from '@/app/app'
 import { CurrentUser } from '@/decorator/current-user'
 import { OpenAPIExtended } from '@/decorator/openapi/openapi-extended'
 import { User } from '@/entity/user'
+import SummaryTestLimitedException from '@/exception/summary-test-limited-exception'
 import {
   SummaryEmailStateDto,
   SummarySettingsDto,
@@ -86,11 +87,8 @@ export class SummaryEmailController {
     try {
       await this.summaries.sendTest(user, request)
     } catch (error) {
-      if ((error as { httpCode?: number }).httpCode === 429) {
-        response.setHeader(
-          'Retry-After',
-          this.summaries.testRetryAfterSeconds(user),
-        )
+      if (error instanceof SummaryTestLimitedException) {
+        response.setHeader('Retry-After', error.retryAfterSeconds)
       }
 
       throw error

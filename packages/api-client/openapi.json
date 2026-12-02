@@ -1209,6 +1209,90 @@
           "timeZone"
         ]
       },
+      "SummaryLatestDto": {
+        "properties": {
+          "firstDay": {
+            "type": "string"
+          },
+          "lastDay": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "nothing",
+              "missed"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "firstDay",
+          "lastDay",
+          "outcome"
+        ]
+      },
+      "SummaryKindStateDto": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "daily"
+            ]
+          },
+          "ticked": {
+            "type": "boolean"
+          },
+          "lastSentAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "latest": {
+            "$ref": "#/components/schemas/SummaryLatestDto",
+            "nullable": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "ticked"
+        ]
+      },
+      "SummarySettingsDto": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "daily"
+              ]
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "timeZone": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "es",
+              "ja",
+              "ru",
+              "zh"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "kinds",
+          "timeZone",
+          "language"
+        ]
+      },
       "SummaryEmailStateDto": {
         "properties": {
           "email": {
@@ -1225,9 +1309,22 @@
               null
             ],
             "nullable": true
+          },
+          "timeZone": {
+            "type": "string",
+            "nullable": true
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryKindStateDto"
+            },
+            "type": "array"
           }
         },
-        "type": "object"
+        "type": "object",
+        "required": [
+          "kinds"
+        ]
       },
       "SummaryTestDto": {
         "properties": {
@@ -3929,6 +4026,41 @@
           }
         },
         "summary": "Where the caller's summary emails go, and what stands in the way of sending one",
+        "tags": [
+          "Summary Email"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "SummaryEmailController.save",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SummarySettingsDto"
+              }
+            }
+          },
+          "description": "",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryEmailStateDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Save the caller's Email summaries tab: the kinds that are ticked, the time zone, and the language summaries are written in",
         "tags": [
           "Summary Email"
         ],

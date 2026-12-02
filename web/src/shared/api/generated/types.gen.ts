@@ -264,9 +264,30 @@ export type SharedReportCreateDto = {
     showAmounts?: boolean;
 };
 
+export type SummaryLatestDto = {
+    firstDay: string;
+    lastDay: string;
+    outcome: 'sent' | 'nothing' | 'missed';
+};
+
+export type SummaryKindStateDto = {
+    kind: 'daily';
+    ticked: boolean;
+    lastSentAt?: string | null;
+    latest?: SummaryLatestDto;
+};
+
+export type SummarySettingsDto = {
+    kinds: Array<'daily'>;
+    timeZone: string;
+    language: 'en' | 'es' | 'ja' | 'ru' | 'zh';
+};
+
 export type SummaryEmailStateDto = {
     email?: string | null;
     blockedBy?: 'mail-not-set-up' | 'no-project' | 'no-email' | 'email-not-confirmed' | null;
+    timeZone?: string | null;
+    kinds: Array<SummaryKindStateDto>;
 };
 
 export type SummaryTestDto = {
@@ -1360,6 +1381,19 @@ export type SummaryEmailControllerStateResponses = {
 };
 
 export type SummaryEmailControllerStateResponse = SummaryEmailControllerStateResponses[keyof SummaryEmailControllerStateResponses];
+
+export type SummaryEmailControllerSaveData = {
+    body: SummarySettingsDto;
+    path?: never;
+    query?: never;
+    url: '/api/summary-emails';
+};
+
+export type SummaryEmailControllerSaveResponses = {
+    200: SummaryEmailStateDto;
+};
+
+export type SummaryEmailControllerSaveResponse = SummaryEmailControllerSaveResponses[keyof SummaryEmailControllerSaveResponses];
 
 export type SummaryEmailControllerSendTestData = {
     body: SummaryTestDto;

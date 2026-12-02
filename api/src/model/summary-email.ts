@@ -109,6 +109,11 @@ export interface ISummarySettings {
   timeZone?: string
   /** The language the dashboard was showing when the tab was last saved. */
   language?: SummaryLanguage
+  /**
+   * When the account's last test emails were accepted by the mail server,
+   * as ISO instants, oldest first: at most five in any 24 hours.
+   */
+  tests?: string[]
 }
 
 /**

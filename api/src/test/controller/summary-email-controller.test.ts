@@ -8,6 +8,7 @@ import { User } from '@/entity/user'
 import { IMailSettings } from '@/model/config'
 import { EProjectState } from '@/model/project'
 import { runPromise } from '@/service/effect-bridge'
+import { SummaryEmailManager } from '@/service/summary-email-manager'
 import { SummaryTestLimit } from '@/service/summary-test-limit'
 import { UserManager } from '@/service/user-manager'
 import { BaseControllerTest } from '@/test/controller/base-controller.test'
@@ -254,6 +255,10 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
     const again = await this.sendTest(owner)
 
     expect(again.status).to.equal(429)
+    expect(again.data).to.include({
+      name: 'SummaryTestLimitedException',
+      reason: 'too-soon',
+    })
     expect(Number(again.headers['retry-after'])).to.be.within(1, 60)
     // Each account has its own minute.
     expect((await this.sendTest(other)).status).to.equal(204)
@@ -527,6 +532,87 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
         })
       ).status,
     ).to.equal(401)
+  }
+
+  /** "An account may try once a minute, and may send five in any 24 hours." */
+  @test()
+  @timeout(10000)
+  async anAccountSendsFiveTestEmailsInAnyTwentyFourHours() {
+    const owner = await this.googleAccount()
+    const summaries = this.container.get<SummaryEmailManager>(
+      'SummaryEmailManager',
+    )
+    const request = { timeZone: 'UTC', language: 'en' as const }
+    const started = Date.now()
+    const minutes = (count: number) => new Date(started + count * 60_000)
+    const fresh = () =>
+      getDataSource().getRepository(User).findOneByOrFail({ id: owner.id })
+    const refusal = async (now: Date) => {
+      try {
+        await summaries.sendTest(await fresh(), request, now)
+      } catch (error) {
+        return error as { httpCode: number; reason: string }
+      }
+
+      return undefined
+    }
+
+    await this.project(owner, 'Website redesign')
+
+    // A mail server that refuses is not one of the five: whoever is still
+    // setting the server up can keep trying.
+    this.outbox.refuseNext(
+      Object.assign(new Error('Invalid login'), { code: 'EAUTH' }),
+    )
+    expect(await refusal(minutes(0))).to.include({ httpCode: 502 })
+
+    for (const minute of [1, 2, 3, 4, 5]) {
+      expect(await refusal(minutes(minute)), `test ${minute}`).to.equal(
+        undefined,
+      )
+    }
+    expect(this.outbox.sent).to.have.length(5)
+
+    // The sixth is refused, a minute on and hours on alike.
+    for (const minute of [6, 60, 23 * 60]) {
+      expect(await refusal(minutes(minute))).to.include({
+        httpCode: 429,
+        reason: 'daily-cap',
+      })
+    }
+    expect(this.outbox.sent).to.have.length(5)
+
+    // Over HTTP the tab is told which limit it met, and when to come back:
+    // the first of the five went out a minute into the day.
+    const capped = await this.sendTest(owner)
+
+    expect(capped.status).to.equal(429)
+    expect(capped.data).to.include({
+      name: 'SummaryTestLimitedException',
+      reason: 'daily-cap',
+    })
+    expect(Number(capped.headers['retry-after'])).to.be.within(
+      23 * 3600,
+      24 * 3600 + 60,
+    )
+
+    // The twenty-four hours roll: half a minute before the first of the
+    // five is a day old there is still no room, and at that moment there is.
+    const dayOn = minutes(24 * 60 + 1).getTime()
+
+    expect(await refusal(new Date(dayOn - 30_000))).to.include({
+      reason: 'daily-cap',
+    })
+    expect(await refusal(new Date(dayOn))).to.equal(undefined)
+    expect(this.outbox.sent).to.have.length(6)
+
+    // The count is the account's own, kept with it, and saving the tab
+    // keeps it.
+    await this.save(owner)
+    expect((await this.stored(owner)).tests).to.have.length(5)
+    expect(await refusal(new Date(dayOn + 30_000))).to.include({
+      reason: 'daily-cap',
+    })
   }
 
   @test()
