@@ -31,18 +31,6 @@ export interface ISummaryRun {
 /** The lock that keeps two API processes from sending the same emails. */
 const LOCK = `hashtext('summary-emails')`
 
-const DAY_MS = 86_400_000
-
-/**
- * How many days back a run looks for what is already recorded: no summary
- * in its time to be sent, or just out of it, started longer ago.
- */
-const LOOK_BACK_DAYS: Record<SummaryKind, number> = {
-  daily: 5,
-  weekly: 20,
-  monthly: 70,
-}
-
 /**
  * The timed job (docs/summary-emails.md, "The timed job"): each run sends
  * the summary emails that are due and records what became of each.
@@ -111,12 +99,12 @@ export class SummarySender {
   private async sendDue(kind: SummaryKind, now: Date): Promise<ISummaryRun> {
     const done = SummarySender.nothingDone()
     const owners = await this.users.findWithSummaryTicked(kind)
+    // What is on record from the earliest period this run looks at: the
+    // one before the latest, which for a monthly began three months ago.
     const recorded = await this.records.recorded(
       owners.map((owner) => owner.id),
       kind,
-      new Date(now.getTime() - LOOK_BACK_DAYS[kind] * DAY_MS)
-        .toISOString()
-        .slice(0, 10),
+      SummarySchedule.earliestLookedAt(kind, now),
     )
     const owed = (
       owner: User,

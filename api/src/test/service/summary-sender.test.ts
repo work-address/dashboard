@@ -899,4 +899,130 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     })
     expect(this.outbox.sent).to.have.length(0)
   }
+
+  /**
+   * Late in a kind's time, the summary before the latest one lies further
+   * back than the latest: three weeks for a weekly, three months for a
+   * monthly. What was sent then is still on record, and is not missed.
+   */
+  @test()
+  @timeout(10000)
+  async lateInAWeekNothingIsMissedOfWeeksThatWereSent() {
+    // Pago Pago is eleven hours behind UTC all year: 8:00 there is 19:00 UTC.
+    const { owner, project } = await this.owner(
+      // Ticked after 8:00 there on Monday 2 November: the first weekly
+      // owed is the one for the week that starts that day.
+      '2026-11-03T00:00:00Z',
+      'Pacific/Pago_Pago',
+      'en',
+      ['weekly'],
+    )
+
+    // Noon there on Wednesday 4 November and Wednesday the 11th.
+    await this.track(project, owner, '2026-11-04T23:00:00Z')
+    await this.track(project, owner, '2026-11-11T23:00:00Z')
+
+    expect(await this.sender.run(at('2026-11-09T19:00:00Z'))).to.include({
+      sent: 1,
+    })
+    expect(await this.sender.run(at('2026-11-16T19:00:00Z'))).to.include({
+      sent: 1,
+    })
+
+    const sent = ['weekly 2026-11-02 sent', 'weekly 2026-11-09 sent']
+
+    expect(await this.records(owner)).to.deep.equal(sent)
+
+    // Every evening of that week, through Sunday the 22nd at 20:00 there,
+    // which is Monday morning in UTC: nothing to do, and nothing to say.
+    for (const run of [
+      '2026-11-19T07:00:00Z',
+      '2026-11-22T07:00:00Z',
+      '2026-11-23T07:00:00Z',
+      '2026-11-23T18:59:00Z',
+    ]) {
+      expect(await this.sender.run(at(run)), run).to.deep.equal({
+        sent: 0,
+        nothing: 0,
+        missed: 0,
+        failed: 0,
+      })
+    }
+    expect(this.outbox.sent).to.have.length(2)
+    expect(await this.records(owner)).to.deep.equal(sent)
+  }
+
+  @test()
+  @timeout(10000)
+  async lateInAMonthNothingIsMissedOfMonthsThatWereSent() {
+    const { owner, project } = await this.owner(
+      // Ticked in October: the first monthly owed is October's.
+      '2026-10-05T00:00:00Z',
+      'Asia/Tokyo',
+      'en',
+      ['monthly'],
+    )
+
+    await this.track(project, owner, '2026-10-10T03:00:00Z')
+    await this.track(project, owner, '2026-11-10T03:00:00Z')
+
+    // 8:00 in Tokyo on 1 November and on 1 December.
+    expect(await this.sender.run(at('2026-10-31T23:00:00Z'))).to.include({
+      sent: 1,
+    })
+    expect(await this.sender.run(at('2026-11-30T23:00:00Z'))).to.include({
+      sent: 1,
+    })
+
+    const sent = ['monthly 2026-10-01 sent', 'monthly 2026-11-01 sent']
+
+    expect(await this.records(owner)).to.deep.equal(sent)
+
+    // The 10th, the 25th and the last evening of December: October is
+    // three months back by then, and was sent.
+    for (const run of [
+      '2026-12-10T03:00:00Z',
+      '2026-12-25T03:00:00Z',
+      '2026-12-31T22:59:00Z',
+    ]) {
+      expect(await this.sender.run(at(run)), run).to.deep.equal({
+        sent: 0,
+        nothing: 0,
+        missed: 0,
+        failed: 0,
+      })
+    }
+    expect(this.outbox.sent).to.have.length(2)
+    expect(await this.records(owner)).to.deep.equal(sent)
+  }
+
+  @test()
+  @timeout(10000)
+  async lateInADayNothingIsMissedOfDaysThatWereSent() {
+    const { owner, project } = await this.owner(
+      // Ticked after 8:00 there on the 9th: the first daily owed is the
+      // 9th's own.
+      '2026-11-09T20:00:00Z',
+      'Pacific/Pago_Pago',
+    )
+
+    // Noon there on the 9th and the 10th.
+    await this.track(project, owner, '2026-11-09T23:00:00Z')
+    await this.track(project, owner, '2026-11-10T23:00:00Z')
+
+    await this.sender.run(at('2026-11-10T19:00:00Z'))
+    await this.sender.run(at('2026-11-11T19:00:00Z'))
+
+    const sent = ['daily 2026-11-09 sent', 'daily 2026-11-10 sent']
+
+    expect(await this.records(owner)).to.deep.equal(sent)
+    // A minute before the next is due.
+    expect(await this.sender.run(at('2026-11-12T18:59:00Z'))).to.deep.equal({
+      sent: 0,
+      nothing: 0,
+      missed: 0,
+      failed: 0,
+    })
+    expect(await this.records(owner)).to.deep.equal(sent)
+  }
 }

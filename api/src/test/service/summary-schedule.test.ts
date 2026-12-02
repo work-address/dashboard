@@ -235,4 +235,63 @@ export class SummaryScheduleTest {
       '2027-01-01..2027-01-31 due 2027-02-01T08:00:00.000Z until 2027-02-04T08:00:00.000Z',
     )
   }
+
+  /**
+   * A run reads what is on record from one day on. That day has to reach
+   * the summary before the latest for every owner, wherever they are.
+   */
+  @test()
+  aRunLooksBackAsFarAsTheSummaryBeforeTheLatestInEveryTimeZone() {
+    const zones = [
+      'Pacific/Kiritimati',
+      'Asia/Tokyo',
+      'Asia/Kolkata',
+      'Europe/Lisbon',
+      'UTC',
+      'America/New_York',
+      'Pacific/Pago_Pago',
+    ]
+    const kinds: SummaryKind[] = ['daily', 'weekly', 'monthly']
+    // Every three hours over ten weeks that hold a clock change, two month
+    // ends and a year's end.
+    const from = Date.parse('2026-10-20T00:00:00Z')
+
+    for (let step = 0; step < 70 * 8; step++) {
+      const now = new Date(from + step * 3 * 3600000)
+
+      for (const kind of kinds) {
+        const earliest = SummarySchedule.earliestLookedAt(kind, now)
+
+        for (const zone of zones) {
+          const before = SummarySchedule.before(
+            kind,
+            SummarySchedule.latest(kind, now, zone),
+          )
+
+          expect(
+            earliest <= before.period.firstDay,
+            `${kind} at ${now.toISOString()} in ${zone}: ${earliest} is after ${before.period.firstDay}`,
+          ).to.equal(true)
+        }
+      }
+    }
+  }
+
+  @test()
+  aRunLooksBackNoFurtherThanItNeeds() {
+    const earliest = (kind: SummaryKind, now: string) =>
+      SummarySchedule.earliestLookedAt(kind, at(now))
+
+    // On 25 December the latest monthly is November's and the one before
+    // is October's.
+    expect(earliest('monthly', '2026-12-25T03:00:00Z')).to.equal('2026-10-01')
+    // On Sunday 22 November the latest weekly began on the 9th and the one
+    // before on the 2nd.
+    expect(earliest('weekly', '2026-11-22T12:00:00Z')).to.equal('2026-11-02')
+    // Two days of room for the time zones, and no more.
+    expect(earliest('daily', '2026-12-02T12:00:00Z')).to.equal('2026-11-28')
+    // Just after a month's turn in UTC an owner far to the west is still
+    // in the month before, so the day reaches one month further.
+    expect(earliest('monthly', '2026-12-01T09:00:00Z')).to.equal('2026-09-01')
+  }
 }

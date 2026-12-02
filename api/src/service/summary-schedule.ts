@@ -78,6 +78,24 @@ export class SummarySchedule {
     )
   }
 
+  /**
+   * The first day of the earliest summary of a kind that a run at `now`
+   * looks at, whatever its owner's time zone: the one before the latest.
+   * A run needs what is on record from this day on, and nothing older.
+   *
+   * No owner's morning is more than a day from the same morning in UTC, so
+   * the latest summary due in UTC two days ago is no later than anyone's
+   * latest now; the one before it is no later than anyone's one before.
+   */
+  public static earliestLookedAt(kind: SummaryKind, now: Date): string {
+    const earlier = new Date(now.getTime() - 2 * DAY_MS)
+
+    return SummarySchedule.before(
+      kind,
+      SummarySchedule.latest(kind, earlier, 'UTC'),
+    ).period.firstDay
+  }
+
   /** The latest day, this one or before it, that a kind is sent on. */
   private static sendDay(kind: SummaryKind, day: string): string {
     if (kind === 'monthly') return `${day.slice(0, 8)}01`
