@@ -539,6 +539,11 @@ export class SummaryEmailTest {
       expect(wording.testNote, language).to.include(
         dashboard['summaryEmails.test.action'],
       )
+      // The footer of a scheduled one names the checkbox that sends it, as
+      // the tab labels it.
+      expect(wording.dailyTitle, language).to.equal(
+        dashboard['summaryEmails.kinds.daily.label'],
+      )
     }
   }
 
