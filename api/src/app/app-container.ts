@@ -11,6 +11,7 @@ import { StatisticsRepository } from '@/repository/statistics-repository'
 import { SharedReportRepository } from '@/repository/shared-report-repository'
 import { SharedReportLimit } from '@/service/shared-report-limit'
 import { SharedReportManager } from '@/service/shared-report-manager'
+import { SummaryFigures } from '@/service/summary-figures'
 
 import { IConfigParameters } from '@/model/config'
 
@@ -105,6 +106,8 @@ export class AppContainer {
     container
       .bind<UserSettingsManager>('UserSettingsManager')
       .to(UserSettingsManager)
+
+    container.bind<SummaryFigures>('SummaryFigures').to(SummaryFigures)
 
     container.bind<AgentRepository>('AgentRepository').to(AgentRepository)
     container.bind<TeamRepository>('TeamRepository').to(TeamRepository)

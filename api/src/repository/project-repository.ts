@@ -47,6 +47,23 @@ export class ProjectRepository extends AbstractRepositoryTemplate<Project> {
   protected collaborators: Collaborators
   protected target = Project
 
+  /**
+   * The ids of every project this person owns: closed ones too, deleted ones
+   * never.
+   */
+  public findOwnedIds(owner: User): RepoEffect<string[]> {
+    return fromPromise(async () =>
+      (
+        await this.getRepo().find({
+          where: { user: { id: owner.id } },
+          select: { id: true },
+          order: { createdAt: 'ASC', id: 'ASC' },
+          loadEagerRelations: false,
+        })
+      ).map((project) => project.id),
+    )
+  }
+
   public findProjectAsOwner(
     project: Project,
     user: User,

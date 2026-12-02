@@ -369,10 +369,15 @@ export class StatisticsManager {
    * by agent where the scope's reader may see that, a name for every id in
    * those rows, and amounts at today's rates only when asked for and the
    * reader may see money on every project. Never detail.
+   *
+   * A link is read by anyone, so nobody in it is named by an address. The
+   * same figures go to the scope's own `'reader'` in a summary email, and
+   * there a person with no name has their address, as on the Dashboard.
    */
   public async sharedFigures(
     scope: StatisticsScope,
     withAmounts: boolean,
+    namedFor: 'anyone' | 'reader' = 'anyone',
   ): Promise<ISharedFigures> {
     const [entries, runs] = await Promise.all([
       this.repository.timeDailyByPerson(scope),
@@ -398,11 +403,10 @@ export class StatisticsManager {
         .sort(
           (a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id),
         ),
-      // Read by anyone with the link, so nobody is named by an address.
       ...(await this.named(
         agentsDaily,
         daily.flatMap((row) => (row.userId ? [row.userId] : [])),
-        true,
+        namedFor === 'anyone',
       )),
       daily,
       agentsDaily,
