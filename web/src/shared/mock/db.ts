@@ -528,13 +528,16 @@ export function buildDb(settings: DemoSettings, now: number): Db {
   )
 
   // Sample state for the Settings tab: the visitor's email is confirmed, and
-  // the daily and the weekly summary were ticked ten days ago, in the
-  // browser's time zone, so a Monday has gone by since.
+  // an owner's daily and weekly summary were ticked ten days ago, in the
+  // browser's time zone, so a Monday has gone by since. Someone who owns no
+  // project has nothing ticked: a summary covers owned projects.
   me.confirmedEmail = me.email
-  me.summaryEmails = {
-    since: { daily: iso(now - 10 * DAY_MS), weekly: iso(now - 10 * DAY_MS) },
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    language: 'en',
+  if (projects.some((project) => project.ownerId === me.id)) {
+    me.summaryEmails = {
+      since: { daily: iso(now - 10 * DAY_MS), weekly: iso(now - 10 * DAY_MS) },
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      language: 'en',
+    }
   }
 
   return {

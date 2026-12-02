@@ -88,6 +88,23 @@ describe('demo worlds', () => {
     )
   })
 
+  it('opens with summaries ticked only for someone who owns a project', () => {
+    const settingsOf = (role: DemoRole, name: DemoWorldId = 'typical') => {
+      const db = world(name, role)
+
+      return db.users.find((user) => user.id === db.meId)?.summaryEmails
+    }
+
+    expect(Object.keys(settingsOf('owner')?.since ?? {})).toEqual([
+      'daily',
+      'weekly',
+    ])
+    // A summary covers owned projects: nothing is ticked without one.
+    expect(settingsOf('worker')?.since).toBeUndefined()
+    expect(settingsOf('viewer')?.since).toBeUndefined()
+    expect(settingsOf('owner', 'empty')?.since).toBeUndefined()
+  })
+
   it('fills a finished profile and leaves a fresh one bare', () => {
     const finished = world('starter', 'owner', { profile: 'finished' })
     const fresh = world('starter', 'owner', { profile: 'fresh' })
