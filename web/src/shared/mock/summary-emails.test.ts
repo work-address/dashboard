@@ -59,7 +59,10 @@ describe('summary emails in the demo', () => {
 
   it('opens on an owner whose email is confirmed', async () => {
     expect(me().email).toContain('@')
-    expect(await state()).toEqual({ email: me().email, blockedBy: null })
+    expect(await state()).toMatchObject({
+      email: me().email,
+      blockedBy: null,
+    })
   })
 
   it('asks for a session', async () => {
@@ -82,7 +85,7 @@ describe('summary emails in the demo', () => {
   it('counts a changed profile email as not confirmed, and none as none', async () => {
     await call('put', '/user', { email: 'new@example.com' })
 
-    expect(await state()).toEqual({
+    expect(await state()).toMatchObject({
       email: 'new@example.com',
       blockedBy: 'email-not-confirmed',
     })
@@ -93,7 +96,7 @@ describe('summary emails in the demo', () => {
 
     await call('put', '/user', { email: null })
 
-    expect(await state()).toEqual({ email: null, blockedBy: 'no-email' })
+    expect(await state()).toMatchObject({ email: null, blockedBy: 'no-email' })
     expect((await sendTest()).status).toBe(409)
   })
 
@@ -119,7 +122,7 @@ describe('summary emails in the demo', () => {
     me().address = 'ana@example.com'
     me().email = null
 
-    expect(await state()).toEqual({
+    expect(await state()).toMatchObject({
       email: 'ana@example.com',
       blockedBy: null,
     })
@@ -131,6 +134,7 @@ describe('summary emails in the demo', () => {
     const again = await sendTest()
 
     expect(again.status).toBe(429)
+    expect(again.body.reason).toBe('too-soon')
     expect(Number(again.retryAfter)).toBeGreaterThan(0)
     expect(Number(again.retryAfter)).toBeLessThanOrEqual(60)
 
@@ -155,5 +159,109 @@ describe('summary emails in the demo', () => {
     }
 
     expect((await sendTest({ language: 'ja' })).status).toBe(204)
+  })
+
+  it('opens with the daily ticked and one sent this morning, as sample state', async () => {
+    const { timeZone, kinds } = await state()
+
+    expect(timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
+    expect(kinds).toHaveLength(1)
+    expect(kinds[0]).toMatchObject({ kind: 'daily', ticked: true })
+    expect(kinds[0].latest.outcome).toBe('sent')
+    expect(kinds[0].latest.firstDay).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(kinds[0].latest.lastDay).toBe(kinds[0].latest.firstDay)
+    // Sent at 8:00 the morning after that day, which is in the last day.
+    expect(Date.now() - Date.parse(kinds[0].lastSentAt)).toBeGreaterThanOrEqual(
+      0,
+    )
+    expect(Date.now() - Date.parse(kinds[0].lastSentAt)).toBeLessThan(
+      25 * 3_600_000,
+    )
+  })
+
+  it('saves the tab, and a new tick has nothing sent yet', async () => {
+    const save = (fields: Record<string, unknown> = {}) =>
+      call('put', '/summary-emails', {
+        kinds: ['daily'],
+        timeZone: 'Asia/Tokyo',
+        language: 'ja',
+        ...fields,
+      })
+
+    const unticked = await save({ kinds: [] })
+
+    expect(unticked.status).toBe(200)
+    expect(unticked.body).toEqual({
+      email: me().email,
+      blockedBy: null,
+      timeZone: 'Asia/Tokyo',
+      kinds: [{ kind: 'daily', ticked: false, lastSentAt: null, latest: null }],
+    })
+
+    // Ticked now: its first summary is the next one due.
+    expect((await save()).body.kinds).toEqual([
+      { kind: 'daily', ticked: true, lastSentAt: null, latest: null },
+    ])
+    expect(await state()).toMatchObject({ timeZone: 'Asia/Tokyo' })
+    expect(me().summaryEmails).toMatchObject({ language: 'ja' })
+
+    for (const fields of [
+      { timeZone: 'Atlantis/Nowhere' },
+      { language: 'fr' },
+      { kinds: ['hourly'] },
+      { kinds: ['daily', 'daily'] },
+      { kinds: 'daily' },
+      { to: 'someone-else@example.com' },
+    ]) {
+      expect((await save(fields)).status, JSON.stringify(fields)).toBe(400)
+    }
+  })
+
+  it('ticks a summary only where one can be sent, and keeps one that is ticked', async () => {
+    const save = (kinds: string[]) =>
+      call('put', '/summary-emails', {
+        kinds,
+        timeZone: 'Asia/Tokyo',
+        language: 'en',
+      })
+
+    await save([])
+    await call('put', '/user', { email: 'new@example.com' })
+
+    const refused = await save(['daily'])
+
+    expect(refused.status).toBe(409)
+    expect(refused.body.reason).toBe('email-not-confirmed')
+    expect((await save([])).status).toBe(200)
+
+    // One ticked while the email was confirmed stays through such a change.
+    resetDemoDbForTests()
+    await call('put', '/user', { email: 'other@example.com' })
+    expect((await save(['daily'])).body.kinds[0].ticked).toBe(true)
+  })
+
+  it('answers five test emails in any 24 hours', async () => {
+    const db = demoDb()
+
+    for (let sent = 1; sent <= 5; sent++) {
+      expect((await sendTest()).status, `test ${sent}`).toBe(204)
+      // The minute between two tries passes.
+      db.summaryTestAt[db.meId] -= 60_000
+    }
+
+    const sixth = await sendTest()
+
+    expect(sixth.status).toBe(429)
+    expect(sixth.body).toMatchObject({
+      name: 'SummaryTestLimitedException',
+      reason: 'daily-cap',
+    })
+    expect(Number(sixth.retryAfter)).toBeGreaterThan(23 * 3600)
+
+    // A day on, the first of them no longer counts.
+    me().summaryEmails!.tests![0] = new Date(
+      Date.now() - 24 * 3_600_000 - 1000,
+    ).toISOString()
+    expect((await sendTest()).status).toBe(204)
   })
 })

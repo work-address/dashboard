@@ -47,6 +47,17 @@ export type MockUser = {
    * changed email is a new one, and is not.
    */
   confirmedEmail?: string | null
+  /**
+   * What the account chose on the Email summaries tab, as the API keeps it:
+   * when each ticked kind was ticked, the time zone, the language, and when
+   * its last test emails went out.
+   */
+  summaryEmails?: {
+    since?: { daily?: string }
+    timeZone?: string
+    language?: string
+    tests?: string[]
+  }
 }
 
 export type MockProject = {
@@ -512,8 +523,14 @@ export function buildDb(settings: DemoSettings, now: number): Db {
     today,
   )
 
-  // Sample state for the Settings tab: the visitor's email is confirmed.
+  // Sample state for the Settings tab: the visitor's email is confirmed and
+  // the daily summary has been ticked for a week, in the browser's time zone.
   me.confirmedEmail = me.email
+  me.summaryEmails = {
+    since: { daily: iso(now - 7 * DAY_MS) },
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    language: 'en',
+  }
 
   return {
     meId: me.id,

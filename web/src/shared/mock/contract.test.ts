@@ -50,6 +50,7 @@ const mock: ContractAdapter = {
         ? { address: `${id}@example.com`, email: null }
         : { address: `address-${id}`, email: `${id}@example.com` }),
       confirmedEmail: null,
+      summaryEmails: {},
       premium: id !== PEOPLE.freeOwner,
     }))
     db.summaryTestAt = {}

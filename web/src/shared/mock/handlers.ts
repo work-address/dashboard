@@ -60,9 +60,10 @@ import {
 } from './statistics'
 import { demoDb, removeRows, saveRow } from './store'
 import {
+  saveSummaryEmails,
   sendSummaryTest,
   summaryEmailState,
-  summaryTestRetryAfter,
+  SummaryTestLimited,
 } from './summary-emails'
 import { ownAgents, teamOf } from './team'
 
@@ -1053,16 +1054,19 @@ export const handlers: HttpHandler[] = [
 
   // Summary emails: the Settings tab and its test button. Nothing is sent.
   route('get', '/summary-emails', ({ db, me }) => summaryEmailState(db, me)),
+  route('put', '/summary-emails', ({ db, me, body }) =>
+    summaryEmailState(db, saveRow('users', saveSummaryEmails(db, me, body))),
+  ),
   route('post', '/summary-emails/test', ({ db, me, body }) => {
     try {
-      sendSummaryTest(db, me, body)
+      saveRow('users', sendSummaryTest(db, me, body))
     } catch (error) {
-      if (error instanceof DemoHttpError && error.status === 429) {
+      if (error instanceof SummaryTestLimited) {
         return HttpResponse.json(
-          { name: 'HttpError', message: error.message },
+          { name: error.apiName, message: error.message, reason: error.reason },
           {
             status: 429,
-            headers: { 'Retry-After': String(summaryTestRetryAfter(db, me)) },
+            headers: { 'Retry-After': String(error.retryAfterSeconds) },
           },
         )
       }

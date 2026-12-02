@@ -176,6 +176,26 @@ const summaryTest = (
   body: { timeZone: 'Europe/Lisbon', language: 'en', ...fields },
 })
 
+/** The tab saved with the daily ticked, in Tokyo's time and in Japanese. */
+const summarySave = (
+  fields: Record<string, unknown> = {},
+): ContractRequest => ({
+  method: 'put',
+  path: '/summary-emails',
+  body: { kinds: ['daily'], timeZone: 'Asia/Tokyo', language: 'ja', ...fields },
+})
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const tickedInTokyo = (body: any) =>
+  body.timeZone === 'Asia/Tokyo' &&
+  body.blockedBy === null &&
+  JSON.stringify(body.kinds) ===
+    JSON.stringify([
+      { kind: 'daily', ticked: true, lastSentAt: null, latest: null },
+    ])
+    ? undefined
+    : `the tab is told ${JSON.stringify(body)}`
+
 const search = (): ContractRequest => ({
   method: 'post',
   path: '/time/search',
@@ -1813,6 +1833,8 @@ export const CONTRACT_SCENARIOS: ContractScenario[] = [
       as: 'googleOwner',
       request: () => summaryTest(),
       status: 429,
+      check: (body) =>
+        body.reason === 'too-soon' ? undefined : `refused for ${body.reason}`,
     },
   },
   {
@@ -1835,6 +1857,82 @@ export const CONTRACT_SCENARIOS: ContractScenario[] = [
       request: () => summaryTest(),
       status: 204,
     },
+  },
+  {
+    name: 'nothing is ticked until an owner saves the tab',
+    as: 'googleOwner',
+    request: summaryState,
+    status: 200,
+    check: (body) =>
+      body.timeZone === null &&
+      JSON.stringify(body.kinds) ===
+        JSON.stringify([
+          { kind: 'daily', ticked: false, lastSentAt: null, latest: null },
+        ])
+        ? undefined
+        : `the tab is told ${JSON.stringify(body)}`,
+  },
+  {
+    name: 'the tab saves its tick and its time zone',
+    as: 'googleOwner',
+    request: () => summarySave(),
+    status: 200,
+    check: tickedInTokyo,
+    after: {
+      as: 'googleOwner',
+      request: summaryState,
+      status: 200,
+      check: tickedInTokyo,
+    },
+  },
+  {
+    name: 'a summary is ticked only where one can be sent',
+    as: 'owner',
+    request: () => summarySave(),
+    status: 409,
+    check: (body) =>
+      body.reason === 'email-not-confirmed'
+        ? undefined
+        : `refused for ${body.reason}`,
+  },
+  {
+    name: 'the time zone is kept where no summary can be sent yet',
+    as: 'worker',
+    request: () => summarySave({ kinds: [] }),
+    status: 200,
+    check: (body) =>
+      body.timeZone === 'Asia/Tokyo' &&
+      body.blockedBy === 'no-project' &&
+      body.kinds?.[0]?.ticked === false
+        ? undefined
+        : `the tab is told ${JSON.stringify(body)}`,
+  },
+  {
+    name: 'the tab keeps a real time zone and no other',
+    as: 'googleOwner',
+    request: () => summarySave({ timeZone: 'Atlantis/Nowhere' }),
+    status: 400,
+    after: {
+      as: 'googleOwner',
+      request: summaryState,
+      status: 200,
+      check: (body) =>
+        body.timeZone === null && body.kinds?.[0]?.ticked === false
+          ? undefined
+          : `something was saved: ${JSON.stringify(body)}`,
+    },
+  },
+  {
+    name: 'only a kind of summary there is can be ticked',
+    as: 'googleOwner',
+    request: () => summarySave({ kinds: ['hourly'] }),
+    status: 400,
+  },
+  {
+    name: 'the tab is saved by its own account',
+    as: 'anyone',
+    request: () => summarySave(),
+    status: 401,
   },
   {
     name: 'a test email is in one of the dashboard’s languages',
