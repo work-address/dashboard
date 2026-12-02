@@ -49,3 +49,19 @@ export interface ISummaryFigures {
   /** The projects with time in the period, most people's time first. */
   projects: ISummaryProject[]
 }
+
+/** The languages a summary email is written in: the dashboard's five. */
+export const SUMMARY_LANGUAGES = ['en', 'es', 'ja', 'ru', 'zh'] as const
+
+export type SummaryLanguage = (typeof SUMMARY_LANGUAGES)[number]
+
+/** A summary email, ready to hand to the mailer. */
+export interface ISummaryEmailContent {
+  /** Names the kind and the period, and carries no figures. */
+  subject: string
+  /** What a mail app shows beside the subject: both totals. */
+  preview: string
+  /** The plain-text copy. */
+  text: string
+  html: string
+}

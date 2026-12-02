@@ -1,0 +1,286 @@
+import { SummaryLanguage } from '@/model/summary-email'
+
+/**
+ * The words of a summary email in one language. `{{name}}` marks where a
+ * value goes. The four translations were written by a model and not reviewed
+ * by a native reader, as the dashboard's are (docs/summary-emails.md, "The
+ * server").
+ *
+ * The wording rules of the product hold here: the text says "time on your
+ * projects", and never "activity", "monitoring" or "performance".
+ */
+export interface ISummaryWording {
+  /** The locale dates and times are told in. */
+  locale: string
+  /** The dashboard's `common.duration.*`, word for word. */
+  duration: { hoursAndMinutes: string; hoursOnly: string; minutesOnly: string }
+  dailyTitle: string
+  /** `{{title}}` and `{{period}}`. */
+  subject: string
+  people: string
+  agents: string
+  /** A project's agent time beside its people's: `{{time}}`. */
+  projectAgents: string
+  /** `{{people}}`, `{{agents}}` and `{{projects}}`. */
+  preview: string
+  /** How many projects, for the preview: `{{count}}`. */
+  onProjects: { one: string; other: string }
+  previewNothing: string
+  /** A test email about a day with no time on it. */
+  nothingTracked: string
+  openDashboard: string
+  /** `{{time}}`, `{{date}}` and `{{timeZone}}`. */
+  readAt: string
+  since: string
+  testNote: string
+  emailSettings: string
+  /** An agent that is off its person's list: the dashboard's `agents.charts.unnamed`. */
+  removedAgent: string
+}
+
+const WORDING: Record<SummaryLanguage, ISummaryWording> = {
+  en: {
+    locale: 'en-US',
+    duration: {
+      hoursAndMinutes: '{{hours}} hr {{minutes}} min',
+      hoursOnly: '{{hours}} hr',
+      minutesOnly: '{{minutes}} min',
+    },
+    dailyTitle: 'Daily summary',
+    subject: '{{title}}: {{period}}',
+    people: 'People',
+    agents: 'Agents',
+    projectAgents: 'agents {{time}}',
+    preview: 'People {{people}}, agents {{agents}}, {{projects}}',
+    onProjects: {
+      one: 'on {{count}} project',
+      other: 'on {{count}} projects',
+    },
+    previewNothing: 'No time tracked on your projects',
+    nothingTracked: 'No time was tracked on your projects that day.',
+    openDashboard: 'Open the Dashboard',
+    readAt: 'Read at {{time}} on {{date}}, {{timeZone}} time.',
+    since: 'The Dashboard has anything recorded since.',
+    testNote:
+      'This is a test email. You asked for it with “Send a test email” in your Work Address settings.',
+    emailSettings: 'Email settings',
+    removedAgent: 'Removed agent',
+  },
+  es: {
+    locale: 'es',
+    duration: {
+      hoursAndMinutes: '{{hours}} h {{minutes}} min',
+      hoursOnly: '{{hours}} h',
+      minutesOnly: '{{minutes}} min',
+    },
+    dailyTitle: 'Resumen diario',
+    subject: '{{title}}: {{period}}',
+    people: 'Personas',
+    agents: 'Agentes',
+    projectAgents: 'agentes {{time}}',
+    preview: 'Personas {{people}}, agentes {{agents}}, {{projects}}',
+    onProjects: {
+      one: 'en {{count}} proyecto',
+      other: 'en {{count}} proyectos',
+    },
+    previewNothing: 'Sin tiempo registrado en tus proyectos',
+    nothingTracked: 'Ese día no se registró tiempo en tus proyectos.',
+    openDashboard: 'Abrir el Panel',
+    readAt: 'Leído el {{date}}, {{time}}, hora de {{timeZone}}.',
+    since: 'El Panel tiene todo lo registrado desde entonces.',
+    testNote:
+      'Este es un correo de prueba. Lo pediste con «Enviar un correo de prueba» en tus ajustes de Work Address.',
+    emailSettings: 'Ajustes de correo',
+    removedAgent: 'Agente eliminado',
+  },
+  ja: {
+    locale: 'ja',
+    duration: {
+      hoursAndMinutes: '{{hours}}時間{{minutes}}分',
+      hoursOnly: '{{hours}}時間',
+      minutesOnly: '{{minutes}}分',
+    },
+    dailyTitle: '日次サマリー',
+    subject: '{{title}}：{{period}}',
+    people: 'メンバー',
+    agents: 'エージェント',
+    projectAgents: 'エージェント {{time}}',
+    preview: 'メンバー {{people}}、エージェント {{agents}}、{{projects}}',
+    onProjects: {
+      one: '{{count}}件のプロジェクト',
+      other: '{{count}}件のプロジェクト',
+    },
+    previewNothing: 'プロジェクトで記録された時間はありません',
+    nothingTracked:
+      'この日、あなたのプロジェクトで記録された時間はありません。',
+    openDashboard: 'ダッシュボードを開く',
+    readAt: '{{date}} {{time}}（{{timeZone}} 時間）時点の集計です。',
+    since: 'それ以降の記録はダッシュボードで確認できます。',
+    testNote:
+      'これはテストメールです。Work Address の設定で「テストメールを送信」を押したため送信されました。',
+    emailSettings: 'メール設定',
+    removedAgent: '削除されたエージェント',
+  },
+  ru: {
+    locale: 'ru',
+    duration: {
+      hoursAndMinutes: '{{hours}} ч {{minutes}} мин',
+      hoursOnly: '{{hours}} ч',
+      minutesOnly: '{{minutes}} мин',
+    },
+    dailyTitle: 'Ежедневная сводка',
+    subject: '{{title}}: {{period}}',
+    people: 'Люди',
+    agents: 'Агенты',
+    projectAgents: 'агенты {{time}}',
+    preview: 'Люди {{people}}, агенты {{agents}}, {{projects}}',
+    onProjects: {
+      one: 'в {{count}} проекте',
+      other: 'в {{count}} проектах',
+    },
+    previewNothing: 'В ваших проектах время не учитывалось',
+    nothingTracked: 'В этот день в ваших проектах время не учитывалось.',
+    openDashboard: 'Открыть Панель',
+    readAt: 'Получено в {{time}} {{date}} по времени {{timeZone}}.',
+    since: 'Всё, что записано позже, есть на Панели.',
+    testNote:
+      'Это тестовое письмо. Вы запросили его кнопкой «Отправить тестовое письмо» в настройках Work Address.',
+    emailSettings: 'Настройки писем',
+    removedAgent: 'Удалённый агент',
+  },
+  zh: {
+    locale: 'zh-CN',
+    duration: {
+      hoursAndMinutes: '{{hours}} 小时 {{minutes}} 分钟',
+      hoursOnly: '{{hours}} 小时',
+      minutesOnly: '{{minutes}} 分钟',
+    },
+    dailyTitle: '每日摘要',
+    subject: '{{title}}：{{period}}',
+    people: '人员',
+    agents: '智能体',
+    projectAgents: '智能体 {{time}}',
+    preview: '人员 {{people}}，智能体 {{agents}}，{{projects}}',
+    onProjects: {
+      one: '共 {{count}} 个项目',
+      other: '共 {{count}} 个项目',
+    },
+    previewNothing: '你的项目没有记录时间',
+    nothingTracked: '这一天你的项目没有记录时间。',
+    openDashboard: '打开工作台',
+    readAt: '数据读取于 {{date}} {{time}}（{{timeZone}} 时间）。',
+    since: '之后记录的内容可在工作台查看。',
+    testNote:
+      '这是一封测试邮件。你在 Work Address 设置中点击了“发送测试邮件”。',
+    emailSettings: '邮件设置',
+    removedAgent: '已移除的智能体',
+  },
+}
+
+/**
+ * The no-break and narrow no-break spaces a locale puts before "AM". In an
+ * email they are plain spaces: a reader may see its plain-text copy raw.
+ */
+const ODD_SPACES = [String.fromCodePoint(0xa0), String.fromCodePoint(0x202f)]
+
+/**
+ * A summary email's words, and the figures, dates and times as they are told
+ * in each language: durations as the dashboard writes them, dates and times
+ * as the language's readers do.
+ */
+export class SummaryWording {
+  public static of(language: SummaryLanguage): ISummaryWording {
+    return WORDING[language]
+  }
+
+  /** A template with its `{{name}}` places filled. */
+  public static fill(
+    template: string,
+    values: Record<string, string | number>,
+  ): string {
+    // Cut at the places, their names fall on every second part.
+    return template
+      .split(/{{(\w+)}}/)
+      .map((part, index) =>
+        index % 2 === 1 && part in values ? String(values[part]) : part,
+      )
+      .join('')
+  }
+
+  /**
+   * Seconds as the dashboard writes a duration: rounded to the minute,
+   * `14 hr 20 min`, `3 hr` on the hour and `50 min` under one.
+   */
+  public static duration(seconds: number, language: SummaryLanguage): string {
+    const { duration } = WORDING[language]
+    const total = Math.max(0, Math.round(seconds / 60))
+    const hours = Math.floor(total / 60)
+    const minutes = total % 60
+
+    if (hours === 0) {
+      return SummaryWording.fill(duration.minutesOnly, { minutes })
+    }
+    if (minutes === 0) {
+      return SummaryWording.fill(duration.hoursOnly, { hours })
+    }
+
+    return SummaryWording.fill(duration.hoursAndMinutes, { hours, minutes })
+  }
+
+  /** A calendar day with its weekday: `Tuesday, December 1`. */
+  public static day(day: string, language: SummaryLanguage): string {
+    return SummaryWording.told(
+      new Date(`${day}T12:00:00Z`),
+      { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' },
+      language,
+    )
+  }
+
+  /** The date of an instant in a time zone: `December 2`. */
+  public static date(
+    at: Date,
+    timeZone: string,
+    language: SummaryLanguage,
+  ): string {
+    return SummaryWording.told(
+      at,
+      { month: 'long', day: 'numeric', timeZone },
+      language,
+    )
+  }
+
+  /** The time of an instant in a time zone: `8:00 AM`. */
+  public static time(
+    at: Date,
+    timeZone: string,
+    language: SummaryLanguage,
+  ): string {
+    return SummaryWording.told(
+      at,
+      { hour: 'numeric', minute: '2-digit', timeZone },
+      language,
+    )
+  }
+
+  /** How many projects, in the form the count calls for. */
+  public static onProjects(count: number, language: SummaryLanguage): string {
+    const { locale, onProjects } = WORDING[language]
+    const form =
+      new Intl.PluralRules(locale).select(count) === 'one'
+        ? onProjects.one
+        : onProjects.other
+
+    return SummaryWording.fill(form, { count })
+  }
+
+  private static told(
+    at: Date,
+    options: Intl.DateTimeFormatOptions,
+    language: SummaryLanguage,
+  ): string {
+    return ODD_SPACES.reduce(
+      (text, space) => text.split(space).join(' '),
+      new Intl.DateTimeFormat(WORDING[language].locale, options).format(at),
+    )
+  }
+}
