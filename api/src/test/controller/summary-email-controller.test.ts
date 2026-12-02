@@ -1407,6 +1407,15 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
       await this.followConfirmation(`${token}x`)
       await this.client().get(`/summary-emails/confirmation/${token}`)
       await this.followConfirmation(token)
+      // The holder then types another address on the profile: it is where
+      // summaries will go once confirmed, and the profile's save is logged.
+      expect(
+        (
+          await this.client(wallet).put('/user', {
+            email: 'ana.second@example.com',
+          })
+        ).status,
+      ).to.equal(204)
       // The line is written once the response has gone out.
       await new Promise((resolve) => setTimeout(resolve, 50))
     } finally {
@@ -1422,5 +1431,9 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
     expect(all).to.not.include(token)
     expect(all).to.not.include(token.slice(22))
     expect(all).to.not.include('ana.private@example.com')
+    // The save is in the log, without the address.
+    expect(all).to.include('"url":"/api/user"')
+    expect(all).to.include('"email":"[REDACTED]"')
+    expect(all).to.not.include('ana.second@example.com')
   }
 }

@@ -34,4 +34,42 @@ export class PayloadLoggerTest {
       empty: null,
     })
   }
+
+  /**
+   * A profile's email is where a wallet account's summary emails go, and a
+   * recipient's address stays out of logs (docs/summary-emails.md, "Mail").
+   */
+  @test()
+  leavesAProfilesEmailOutOfALoggedBody() {
+    const body = {
+      name: 'Ana Lima',
+      email: 'ana@example.com',
+      city: 'Lisbon',
+    }
+
+    expect(PayloadLogger.redactCredentials(body)).to.deep.equal({
+      name: 'Ana Lima',
+      email: '[REDACTED]',
+      city: 'Lisbon',
+    })
+    // The request itself is not touched.
+    expect(body.email).to.equal('ana@example.com')
+    // Nested, in a list, and however the key is capitalised.
+    expect(
+      PayloadLogger.redactCredentials({
+        users: [{ Email: 'ben@example.com', id: 7 }],
+        filter: { EMAIL: 'cy@example.com' },
+      }),
+    ).to.deep.equal({
+      users: [{ Email: '[REDACTED]', id: 7 }],
+      filter: { EMAIL: '[REDACTED]' },
+    })
+    // An email that is cleared is logged as cleared: there is no address.
+    expect(PayloadLogger.redactCredentials({ email: null })).to.deep.equal({
+      email: null,
+    })
+    expect(PayloadLogger.redactCredentials({ email: '' })).to.deep.equal({
+      email: '',
+    })
+  }
 }
