@@ -320,6 +320,7 @@
   "summaryEmails.status.missedMonthly": "Сводку за {{period}} не удалось доставить",
   "summaryEmails.saved": "Сводки по почте сохранены.",
   "summaryEmails.saveFailed": "Сводки по почте не сохранены. Попробуйте чуть позже.",
+  "summaryEmails.invite": "Получать эти цифры по почте",
   "summaryEmails.unsubscribe.off.daily": "Ежедневная сводка отключена",
   "summaryEmails.unsubscribe.off.weekly": "Еженедельная сводка отключена",
   "summaryEmails.unsubscribe.off.monthly": "Ежемесячная сводка отключена",

@@ -1,4 +1,5 @@
 import { useUnit } from 'effector-react'
+import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import styled from 'styled-components'
@@ -22,11 +23,16 @@ const EMPTY_ROW: StatisticsTeamRow = {
   agentSeconds: 0,
 }
 
+type Props = {
+  /** A line under the figures' own note, about them: what else they offer. */
+  footer?: ReactNode
+}
+
 /**
  * Everyone's time on the reader's own projects, by name. Deliberately not
  * sortable by any figure: it is a breakdown, never a ranking.
  */
-export const DashboardTeam = () => {
+export const DashboardTeam = ({ footer }: Props) => {
   const { t } = useTranslation()
 
   const { rows, pending, failed, retry } = useUnit({
@@ -119,6 +125,7 @@ export const DashboardTeam = () => {
         </Table>
       )}
       <Note>{t('dashboard.team.note')}</Note>
+      {footer}
     </DashboardWidget>
   )
 }

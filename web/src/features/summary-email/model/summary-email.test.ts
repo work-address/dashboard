@@ -18,6 +18,7 @@ import {
   getSummaryTestSent,
   getTimeZoneOptions,
   isSummaryFormDirty,
+  shouldInviteToSummaries,
   toggleSummaryKind,
 } from './summary-email'
 
@@ -591,5 +592,24 @@ describe('confirming a wallet account’s email', () => {
     })
     // Nothing left to confirm: the tab reads its state again and shows it.
     expect(getSummaryConfirmationFailed({ kind: 'blocked' })).toBeNull()
+  })
+})
+
+describe('the Dashboard’s line about summaries', () => {
+  it('shows until a summary is ticked', () => {
+    expect(shouldInviteToSummaries(tab())).toBe(true)
+    expect(shouldInviteToSummaries(ticked())).toBe(false)
+    expect(shouldInviteToSummaries(null)).toBe(false)
+  })
+
+  it('shows only where a summary could ever be sent to an owner', () => {
+    expect(shouldInviteToSummaries(tab({ blockedBy: 'no-project' }))).toBe(
+      false,
+    )
+    expect(shouldInviteToSummaries(tab({ blockedBy: 'mail-not-set-up' }))).toBe(
+      false,
+    )
+    // An email to add or to confirm is one visit to the tab away.
+    expect(shouldInviteToSummaries(tab({ blockedBy: 'no-email' }))).toBe(true)
   })
 })

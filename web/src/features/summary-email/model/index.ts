@@ -16,6 +16,7 @@ export {
   getSummaryTestSent,
   getTimeZoneOptions,
   isSummaryFormDirty,
+  shouldInviteToSummaries,
   toggleSummaryKind,
   toSummaryLanguage,
   type SummaryEdits,
@@ -52,3 +53,4 @@ export {
   type SummaryConfirm,
   type SummaryUnsubscribe,
 } from './summary-links.model'
+export { $summaryInvited, SummaryInviteGate } from './summary-invite.model'

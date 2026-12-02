@@ -45,6 +45,7 @@ import {
   type ProjectsTablePeriodTotals,
 } from '@/features/projects'
 import { ShareReport } from '@/features/shared-report'
+import { SummaryEmailInvite } from '@/features/summary-email'
 import { TimeLocationsMap, TimeScreenshotStrip } from '@/features/time'
 import {
   Button,
@@ -311,7 +312,9 @@ export default function DashboardPage() {
             )}
             {isOwner && (
               <Tile variants={reveal.item} data-wide>
-                <DashboardTeam />
+                {/* How an owner finds the summary emails: one line under
+                    these figures, until a summary is ticked. */}
+                <DashboardTeam footer={<SummaryEmailInvite />} />
               </Tile>
             )}
             {/* A period without screenshots is ordinary. */}

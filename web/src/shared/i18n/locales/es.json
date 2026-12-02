@@ -318,6 +318,7 @@
   "summaryEmails.status.missedMonthly": "El resumen de {{period}} no se entregó",
   "summaryEmails.saved": "Resúmenes por correo guardados.",
   "summaryEmails.saveFailed": "Tus resúmenes por correo no se guardaron. Inténtalo de nuevo en un momento.",
+  "summaryEmails.invite": "Recibe estas cifras por correo",
   "summaryEmails.unsubscribe.off.daily": "El resumen diario está desactivado",
   "summaryEmails.unsubscribe.off.weekly": "El resumen semanal está desactivado",
   "summaryEmails.unsubscribe.off.monthly": "El resumen mensual está desactivado",

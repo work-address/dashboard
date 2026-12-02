@@ -441,3 +441,16 @@ export const getSummaryConfirmationFailed = (
  */
 export const getSummaryLinkToken = (hash: string): string =>
   hash.startsWith('#') ? hash.slice(1) : hash
+
+/**
+ * Whether the Dashboard says "Get these figures by email" under the Team
+ * figures: to an owner on a server that sends email, until a summary is
+ * ticked. Nothing while the tab's state is not known.
+ */
+export const shouldInviteToSummaries = (
+  state: SummaryEmailState | null,
+): boolean =>
+  state !== null &&
+  state.blockedBy !== 'mail-not-set-up' &&
+  state.blockedBy !== 'no-project' &&
+  state.kinds.every(({ ticked }) => !ticked)

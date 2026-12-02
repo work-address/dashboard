@@ -314,6 +314,7 @@
   "summaryEmails.status.missedMonthly": "{{period}}のサマリーは配信されませんでした",
   "summaryEmails.saved": "メールサマリーを保存しました。",
   "summaryEmails.saveFailed": "メールサマリーを保存できませんでした。少し待ってからもう一度お試しください。",
+  "summaryEmails.invite": "この数値をメールで受け取る",
   "summaryEmails.unsubscribe.off.daily": "日次サマリーを停止しました",
   "summaryEmails.unsubscribe.off.weekly": "週次サマリーを停止しました",
   "summaryEmails.unsubscribe.off.monthly": "月次サマリーを停止しました",

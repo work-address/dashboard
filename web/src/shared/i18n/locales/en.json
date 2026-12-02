@@ -316,6 +316,7 @@
   "summaryEmails.status.missedMonthly": "The summary for {{period}} wasn't delivered",
   "summaryEmails.saved": "Email summaries saved.",
   "summaryEmails.saveFailed": "Your email summaries weren't saved. Try again in a moment.",
+  "summaryEmails.invite": "Get these figures by email",
   "summaryEmails.unsubscribe.off.daily": "The daily summary is off",
   "summaryEmails.unsubscribe.off.weekly": "The weekly summary is off",
   "summaryEmails.unsubscribe.off.monthly": "The monthly summary is off",
