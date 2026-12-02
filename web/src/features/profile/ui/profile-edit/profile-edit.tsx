@@ -7,7 +7,7 @@ import {
 } from '@radix-ui/react-icons'
 import { useUnit } from 'effector-react'
 import { motion, useReducedMotion } from 'motion/react'
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { type FieldErrors, type SubmitHandler, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -32,7 +32,10 @@ import { ProfileEditPreview } from './profile-edit-preview'
 import { saveProfileMutation } from '@/entities/profile'
 import { ConnectedWalletCard } from '@/features/connected-wallet'
 import { LocalWalletCard } from '@/features/local-wallet'
-import { SummaryEmailSettings } from '@/features/summary-email'
+import {
+  SummaryEmailSettings,
+  useSummaryEmailDraft,
+} from '@/features/summary-email'
 import { routes, type SettingsTab } from '@/routes'
 import {
   IconButton,
@@ -125,6 +128,12 @@ export const ProfileEdit = ({ variant = 'edit' }: Props) => {
     values: EMPTY_FORM_VALUES,
   })
 
+  // The Email summaries tab keeps its own draft; the page's one Save button
+  // saves it too.
+  const summary = useSummaryEmailDraft()
+  const dirty = (isDirty && !profileLoading) || summary.dirty
+  const saving = profileSaving || summary.saving
+
   const onSubmit: SubmitHandler<ProfileEditFormState> = async (values) => {
     if (profileLoading || profileFailure) {
       return
@@ -160,6 +169,21 @@ export const ProfileEdit = ({ variant = 'edit' }: Props) => {
     }
   }
 
+  // Each part is saved only when it was changed. The profile's save leads
+  // back to the profile, and a change to the summaries alone should leave
+  // the owner on the tab, reading what was saved.
+  const onSave = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+
+    if (summary.dirty) {
+      summary.save()
+    }
+
+    if (isDirty) {
+      void handleSubmit(onSubmit, onInvalid)(event)
+    }
+  }
+
   // Arrow keys move along the tabs, as a tab list's do.
   const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step =
@@ -184,7 +208,10 @@ export const ProfileEdit = ({ variant = 'edit' }: Props) => {
       confirmLabel: t('profile.form.discard.confirm'),
       cancelLabel: t('profile.form.discard.cancel'),
     })
-      .then(() => resetForm())
+      .then(() => {
+        resetForm()
+        summary.discard()
+      })
       .catch(() => {})
   }
 
@@ -193,7 +220,7 @@ export const ProfileEdit = ({ variant = 'edit' }: Props) => {
   // from the stored user - so the draft still counts as dirty at that instant
   // and the guard would ask "leave this page?" about changes just saved.
   useLeaveConfirm({
-    when: isDirty && !profileSaving,
+    when: (isDirty || summary.dirty) && !saving,
     title: t('profile.form.leave.title'),
     description: t('profile.form.leave.description'),
     confirmLabel: t('profile.form.leave.confirm'),
@@ -275,8 +302,8 @@ export const ProfileEdit = ({ variant = 'edit' }: Props) => {
         actions={
           isDesktop && !profileFailure ? (
             <ProfileEditActions
-              isDirty={isDirty && !profileLoading}
-              profileSaving={profileSaving}
+              isDirty={dirty}
+              profileSaving={saving}
               onReset={onReset}
               formId={FORM_ID}
             />
@@ -319,7 +346,7 @@ export const ProfileEdit = ({ variant = 'edit' }: Props) => {
                   instead. */}
               <form
                 id={FORM_ID}
-                onSubmit={handleSubmit(onSubmit, onInvalid)}
+                onSubmit={onSave}
                 aria-busy={profileLoading || profileSaving || undefined}
               >
                 <Sections
@@ -381,9 +408,9 @@ export const ProfileEdit = ({ variant = 'edit' }: Props) => {
                 aria-labelledby="profile-edit-tab-emails"
                 hidden={tab !== 'emails'}
               >
-                {/* Read when the tab is opened, and again each time: it
-                    holds no draft to keep. */}
-                {tab === 'emails' && <SummaryEmailSettings />}
+                {/* Mounted with the page, like the form's sections, so a
+                    tick is kept while the owner looks at another tab. */}
+                <SummaryEmailSettings />
               </Panel>
             </Main>
             {/* Beside the form where there is room for both, under it
@@ -403,8 +430,8 @@ export const ProfileEdit = ({ variant = 'edit' }: Props) => {
             createPortal(
               <BottomSheet data-bottom-sheet>
                 <ProfileEditActions
-                  isDirty={isDirty && !profileLoading}
-                  profileSaving={profileSaving || profileLoading}
+                  isDirty={dirty}
+                  profileSaving={saving || profileLoading}
                   onReset={onReset}
                   formId={FORM_ID}
                   stretch

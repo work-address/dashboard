@@ -187,6 +187,52 @@ export const getSummaryStatus = ({
   ]
 }
 
+/** A calendar day, as a moment a formatter set to UTC reads the same day from. */
+const dayAt = (day: string): Date => new Date(`${day}T00:00:00Z`)
+
+/**
+ * A status line's words. A day is written with its month in words, as the
+ * email writes it: the day a summary was sent is the owner's own, in
+ * `timeZone`, and a period's days are the calendar days it covered.
+ */
+export const getSummaryStatusText = (
+  status: SummaryStatus,
+  language: string,
+  timeZone: string,
+): SummaryMessage => {
+  const written = { month: 'long', day: 'numeric' } as const
+
+  if (status.what === 'sent') {
+    return {
+      key: 'summaryEmails.status.sent',
+      values: {
+        date: new Intl.DateTimeFormat(language, {
+          ...written,
+          timeZone,
+        }).format(new Date(status.at)),
+      },
+    }
+  }
+
+  return {
+    key: `summaryEmails.status.${status.what}`,
+    values: {
+      period: new Intl.DateTimeFormat(language, {
+        ...written,
+        timeZone: 'UTC',
+      }).formatRange(dayAt(status.firstDay), dayAt(status.lastDay)),
+    },
+  }
+}
+
+/** Eight in the morning, the hour summaries leave at, as a language writes it. */
+export const getSummaryLeaveTime = (language: string): string =>
+  new Intl.DateTimeFormat(language, {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  }).format(new Date('2026-01-01T08:00:00Z'))
+
 /**
  * Why no summary can be sent to the account, shown in place of the test
  * button's go-ahead; nothing when one can. `profileTab` is what the tab that

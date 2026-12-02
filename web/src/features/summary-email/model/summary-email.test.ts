@@ -5,7 +5,9 @@ import {
   getBrowserZoneHint,
   getSummaryBlockText,
   getSummaryForm,
+  getSummaryLeaveTime,
   getSummaryStatus,
+  getSummaryStatusText,
   getSummaryTestFailed,
   getSummaryTestRequest,
   getSummaryTestSent,
@@ -279,5 +281,84 @@ describe('the status lines', () => {
     expect(getSummaryStatus(daily({ latest: latest('missed') }))).toEqual([
       { what: 'missed', firstDay: '2026-12-01', lastDay: '2026-12-01' },
     ])
+  })
+})
+
+describe('the status lines’ words', () => {
+  it('name the day a summary was sent, on the owner’s calendar', () => {
+    expect(
+      getSummaryStatusText(
+        { what: 'sent', at: '2026-12-02T08:00:00.000Z' },
+        'en',
+        'Europe/Lisbon',
+      ),
+    ).toEqual({
+      key: 'summaryEmails.status.sent',
+      values: { date: 'December 2' },
+    })
+    // Half past eleven at night in UTC is already the 3rd in Tokyo.
+    expect(
+      getSummaryStatusText(
+        { what: 'sent', at: '2026-12-02T23:30:00.000Z' },
+        'en',
+        'Asia/Tokyo',
+      ).values,
+    ).toEqual({ date: 'December 3' })
+  })
+
+  it('name the period that had no email, whatever zone the reader is in', () => {
+    expect(
+      getSummaryStatusText(
+        { what: 'nothing', firstDay: '2026-12-01', lastDay: '2026-12-01' },
+        'en',
+        'America/Los_Angeles',
+      ),
+    ).toEqual({
+      key: 'summaryEmails.status.nothing',
+      values: { period: 'December 1' },
+    })
+    expect(
+      getSummaryStatusText(
+        { what: 'missed', firstDay: '2026-12-01', lastDay: '2026-12-01' },
+        'en',
+        'Asia/Tokyo',
+      ),
+    ).toEqual({
+      key: 'summaryEmails.status.missed',
+      values: { period: 'December 1' },
+    })
+  })
+
+  it('write the month in words in each language', () => {
+    const sent = { what: 'sent', at: '2026-12-02T08:00:00.000Z' } as const
+
+    expect(getSummaryStatusText(sent, 'ru', 'UTC').values).toEqual({
+      date: '2 декабря',
+    })
+    expect(getSummaryStatusText(sent, 'es', 'UTC').values).toEqual({
+      date: '2 de diciembre',
+    })
+    expect(getSummaryStatusText(sent, 'ja', 'UTC').values).toEqual({
+      date: '12月2日',
+    })
+  })
+
+  it('write a period of several days as one span', () => {
+    expect(
+      getSummaryStatusText(
+        { what: 'nothing', firstDay: '2026-11-23', lastDay: '2026-11-29' },
+        'en',
+        'UTC',
+      ).values?.period.replaceAll(/\s/g, ' '),
+    ).toBe('November 23 – 29')
+  })
+})
+
+describe('the hour summaries leave at', () => {
+  it('is eight in the morning, as each language writes a time', () => {
+    expect(getSummaryLeaveTime('en').replaceAll(/\s/g, ' ')).toBe('8:00 AM')
+    // As the email's own "read at" line writes it.
+    expect(getSummaryLeaveTime('ru')).toBe('8:00')
+    expect(getSummaryLeaveTime('ja')).toBe('8:00')
   })
 })

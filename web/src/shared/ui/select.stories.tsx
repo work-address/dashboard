@@ -149,6 +149,42 @@ export const LongList: Story = {
   },
 }
 
+/** A list too long to scroll through: typing narrows it. */
+export const Searchable: Story = {
+  args: {
+    label: 'Time zone',
+    value: 'Europe/Lisbon',
+    searchPlaceholder: 'Search time zones',
+    options: [
+      { value: 'America/New_York', label: 'America/New_York (UTC-5)' },
+      { value: 'Asia/Tokyo', label: 'Asia/Tokyo (UTC+9)' },
+      { value: 'Europe/Lisbon', label: 'Europe/Lisbon (UTC+0)' },
+    ],
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    const trigger = canvas.getByRole('button', { name: 'Time zone' })
+
+    await userEvent.click(trigger)
+    const search = await body.findByRole('textbox', {
+      name: 'Search time zones',
+    })
+    await waitFor(() => expect(search).toHaveFocus())
+    await userEvent.type(search, 'mars')
+    await expect(body.getByText('Nothing matches')).toBeInTheDocument()
+    await userEvent.clear(search)
+    await userEvent.type(search, 'new york')
+    const list = body.getByRole('listbox', { name: 'Time zone' })
+    await expect(within(list).getAllByRole('option')).toHaveLength(1)
+    await userEvent.keyboard('{ArrowDown}{Enter}')
+    await expect(args.onChange).toHaveBeenCalledWith('America/New_York')
+    await waitFor(() =>
+      expect(trigger).toHaveAttribute('aria-expanded', 'false'),
+    )
+  },
+}
+
 const Root = styled.div`
   display: grid;
   gap: var(--space-4);
