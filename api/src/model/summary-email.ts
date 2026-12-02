@@ -87,10 +87,10 @@ export const SUMMARY_EMAIL_BLOCKS = [
 export type SummaryEmailBlock = (typeof SUMMARY_EMAIL_BLOCKS)[number]
 
 /**
- * The kinds of summary an owner can tick. The weekly and the monthly are not
- * sent yet.
+ * The kinds of summary an owner can tick: yesterday, the week from Monday
+ * to Sunday, and the calendar month before.
  */
-export const SUMMARY_KINDS = ['daily'] as const
+export const SUMMARY_KINDS = ['daily', 'weekly', 'monthly'] as const
 
 export type SummaryKind = (typeof SUMMARY_KINDS)[number]
 
@@ -118,16 +118,30 @@ export interface ISummarySettings {
 
 /**
  * What became of one summary: it was sent, nothing was tracked in its period
- * so none was, or it could not be delivered while it was still due.
+ * so none was, it could not be delivered while it was still due, or it was
+ * held back because its owner's plan did not keep its whole period when it
+ * came due.
  */
-export const SUMMARY_OUTCOMES = ['sent', 'nothing', 'missed'] as const
+export const SUMMARY_OUTCOMES = ['sent', 'nothing', 'missed', 'held'] as const
 
 export type SummaryOutcome = (typeof SUMMARY_OUTCOMES)[number]
+
+/**
+ * Why one kind cannot be ticked, or is not sent while it is, where the
+ * others can be:
+ *
+ * - `needs-premium`: the monthly on a plan that keeps less than a month.
+ */
+export const SUMMARY_KIND_BLOCKS = ['needs-premium'] as const
+
+export type SummaryKindBlock = (typeof SUMMARY_KIND_BLOCKS)[number]
 
 /** One kind of summary on the tab: its tick, and what was last sent. */
 export interface ISummaryKindState {
   kind: SummaryKind
   ticked: boolean
+  /** Null when nothing of the kind's own stands in the way. */
+  blockedBy: SummaryKindBlock | null
   /** When the last one was sent, as an ISO instant. */
   lastSentAt: string | null
   /** What became of the latest period this account had a summary due for. */

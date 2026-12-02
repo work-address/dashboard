@@ -6,6 +6,7 @@ import path from 'path'
 import {
   ISummaryFigures,
   ISummaryPeriod,
+  SUMMARY_KINDS,
   SUMMARY_LANGUAGES,
   SummaryLanguage,
 } from '@/model/summary-email'
@@ -66,6 +67,7 @@ const TUESDAY: ISummaryPeriod = {
 }
 
 const DAILY = {
+  kind: 'daily' as const,
   figures: SAMPLE,
   period: TUESDAY,
   language: 'en' as const,
@@ -84,7 +86,7 @@ const DAILY = {
 export class SummaryEmailTest {
   @test()
   theDailyReadsAsTheRecordsSample() {
-    const email = SummaryEmail.daily(DAILY)
+    const email = SummaryEmail.of(DAILY)
 
     expect(email.subject).to.equal('Daily summary: Tuesday, December 1')
     expect(email.preview).to.equal(
@@ -123,7 +125,7 @@ export class SummaryEmailTest {
 
   @test()
   theHtmlCopySaysWhatTheTextCopySays() {
-    const { html, text, preview } = SummaryEmail.daily(DAILY)
+    const { html, text, preview } = SummaryEmail.of(DAILY)
     const visible = SummaryEmailTest.visible(html)
 
     for (const line of text.split('\n')) {
@@ -154,7 +156,7 @@ export class SummaryEmailTest {
   /** "No tracking": nothing in it is fetched, and every link is the dashboard's. */
   @test()
   nothingInItTellsWhoOpenedOrPressedWhat() {
-    const { html, text } = SummaryEmail.daily(DAILY)
+    const { html, text } = SummaryEmail.of(DAILY)
     const addresses = (copy: string) => copy.match(/https?:\/\/[^\s"'<>)]+/g)
 
     expect(html).to.not.match(
@@ -172,7 +174,7 @@ export class SummaryEmailTest {
 
   @test()
   aNameIsOneLineOfTextAndNeverMarkup() {
-    const { html, text } = SummaryEmail.daily({
+    const { html, text } = SummaryEmail.of({
       ...DAILY,
       figures: {
         peopleSeconds: HOUR,
@@ -213,7 +215,7 @@ export class SummaryEmailTest {
 
   @test()
   twoFiguresAtEveryLevelEvenWhereOnlyAgentsWorked() {
-    const { text, html } = SummaryEmail.daily({
+    const { text, html } = SummaryEmail.of({
       ...DAILY,
       figures: {
         peopleSeconds: 0,
@@ -262,7 +264,7 @@ export class SummaryEmailTest {
   /** The test email is the one summary sent about a day with nothing on it. */
   @test()
   aDayWithNothingTrackedSaysSo() {
-    const email = SummaryEmail.daily({
+    const email = SummaryEmail.of({
       ...DAILY,
       figures: { peopleSeconds: 0, agentsSeconds: 0, projects: [] },
     })
@@ -307,7 +309,7 @@ export class SummaryEmailTest {
         people: [],
       }))
     const link = (count: number) =>
-      SummaryEmail.daily({
+      SummaryEmail.of({
         ...DAILY,
         figures: {
           peopleSeconds: count * HOUR,
@@ -328,7 +330,7 @@ export class SummaryEmailTest {
   @test()
   theTimeItWasReadIsToldOnTheOwnersClock() {
     const read = (timeZone: string) =>
-      SummaryEmail.daily({
+      SummaryEmail.of({
         ...DAILY,
         period: { ...TUESDAY, timeZone },
         // 22:05 on 2 December in Tokyo, 03:05 that day in Honolulu.
@@ -346,11 +348,146 @@ export class SummaryEmailTest {
     )
   }
 
+  @test()
+  aWeeklyDiffersInItsHeadingAndItsDatesOnly() {
+    const week = {
+      firstDay: '2026-11-23',
+      lastDay: '2026-11-29',
+      timeZone: 'Europe/Lisbon',
+    }
+    const weekly = SummaryEmail.of({
+      ...DAILY,
+      kind: 'weekly',
+      period: week,
+      sentBecause: 'ticked',
+    })
+    const daily = SummaryEmail.of({ ...DAILY, sentBecause: 'ticked' })
+    const lines = weekly.text.split('\n')
+
+    expect(weekly.subject).to.equal('Weekly summary: November 23 to 29')
+    expect(lines.slice(0, 2)).to.deep.equal([
+      'Weekly summary',
+      'November 23 to 29',
+    ])
+    // The button opens the Dashboard on the week.
+    expect(weekly.text).to.include(
+      'https://app.address.work/?from=2026-11-23&to=2026-11-29&projects=',
+    )
+    expect(weekly.text).to.include(
+      'You get this because “Weekly summary” is ticked in your Work Address settings.',
+    )
+    // The figures, the notes and the rest read as a daily's do.
+    expect(lines.slice(2, 15)).to.deep.equal(
+      daily.text.split('\n').slice(2, 15),
+    )
+    expect(weekly.preview).to.equal(daily.preview)
+    expect(SummaryEmailTest.visible(weekly.html)).to.include(
+      'November 23 to 29',
+    )
+
+    // A week that runs over a month's end names both months.
+    expect(
+      SummaryEmail.of({
+        ...DAILY,
+        kind: 'weekly',
+        period: { ...week, firstDay: '2026-11-30', lastDay: '2026-12-06' },
+      }).subject,
+    ).to.equal('Weekly summary: November 30 to December 6')
+  }
+
+  @test()
+  aMonthlyNamesItsMonthAndItsYear() {
+    const monthly = SummaryEmail.of({
+      ...DAILY,
+      kind: 'monthly',
+      period: {
+        firstDay: '2026-11-01',
+        lastDay: '2026-11-30',
+        timeZone: 'Europe/Lisbon',
+      },
+      sentBecause: 'ticked',
+    })
+
+    expect(monthly.subject).to.equal('Monthly summary: November 2026')
+    expect(monthly.text.split('\n').slice(0, 2)).to.deep.equal([
+      'Monthly summary',
+      'November 2026',
+    ])
+    expect(monthly.text).to.include(
+      'https://app.address.work/?from=2026-11-01&to=2026-11-30&projects=',
+    )
+    expect(monthly.text).to.include(
+      'You get this because “Monthly summary” is ticked in your Work Address settings.',
+    )
+  }
+
+  @test()
+  aWeekAndAMonthAreWrittenAsEachLanguageWritesThem() {
+    const told = (
+      kind: 'weekly' | 'monthly',
+      language: SummaryLanguage,
+      firstDay: string,
+      lastDay: string,
+    ) => {
+      const email = SummaryEmail.of({
+        ...DAILY,
+        kind,
+        language,
+        period: { firstDay, lastDay, timeZone: 'Europe/Lisbon' },
+      })
+
+      return [email.subject, email.text.split('\n')[1]]
+    }
+    const week = (language: SummaryLanguage) =>
+      told('weekly', language, '2026-11-23', '2026-11-29')
+    const overMonths = (language: SummaryLanguage) =>
+      told('weekly', language, '2026-11-30', '2026-12-06')[1]
+    const month = (language: SummaryLanguage) =>
+      told('monthly', language, '2026-11-01', '2026-11-30')
+
+    expect(week('es')).to.deep.equal([
+      'Resumen semanal: 23 al 29 de noviembre',
+      '23 al 29 de noviembre',
+    ])
+    expect(overMonths('es')).to.equal('30 de noviembre al 6 de diciembre')
+    expect(month('es')).to.deep.equal([
+      'Resumen mensual: noviembre de 2026',
+      'Noviembre de 2026',
+    ])
+
+    expect(week('ja')).to.deep.equal([
+      '週次サマリー：11月23日～29日',
+      '11月23日～29日',
+    ])
+    expect(overMonths('ja')).to.equal('11月30日～12月6日')
+    expect(month('ja')).to.deep.equal([
+      '月次サマリー：2026年11月',
+      '2026年11月',
+    ])
+
+    expect(week('ru')).to.deep.equal([
+      'Еженедельная сводка: 23–29 ноября',
+      '23–29 ноября',
+    ])
+    expect(overMonths('ru')).to.equal('30 ноября – 6 декабря')
+    expect(month('ru')).to.deep.equal([
+      'Ежемесячная сводка: ноябрь 2026 г.',
+      'Ноябрь 2026 г.',
+    ])
+
+    expect(week('zh')).to.deep.equal([
+      '每周摘要：11月23日至29日',
+      '11月23日至29日',
+    ])
+    expect(overMonths('zh')).to.equal('11月30日至12月6日')
+    expect(month('zh')).to.deep.equal(['每月摘要：2026年11月', '2026年11月'])
+  }
+
   /** The dashboard's five languages; the email is in the one it was showing. */
   @test()
   theOtherFourLanguagesSayTheSame() {
     const head = (language: SummaryLanguage) => {
-      const email = SummaryEmail.daily({ ...DAILY, language })
+      const email = SummaryEmail.of({ ...DAILY, language })
       const lines = email.text.split('\n')
 
       return [
@@ -447,22 +584,41 @@ export class SummaryEmailTest {
       ],
     }
 
+    const periods = [
+      { kind: 'daily' as const, period: TUESDAY },
+      {
+        kind: 'weekly' as const,
+        period: { ...TUESDAY, firstDay: '2026-11-30', lastDay: '2026-12-06' },
+      },
+      {
+        kind: 'monthly' as const,
+        period: { ...TUESDAY, firstDay: '2026-11-01', lastDay: '2026-11-30' },
+      },
+    ]
+
     for (const language of SUMMARY_LANGUAGES) {
       for (const figures of [SAMPLE, unnamed, nothing]) {
-        const email = SummaryEmail.daily({ ...DAILY, language, figures })
-        const all = [email.subject, email.preview, email.text, email.html]
+        for (const kindAndPeriod of periods) {
+          const email = SummaryEmail.of({
+            ...DAILY,
+            ...kindAndPeriod,
+            language,
+            figures,
+          })
+          const all = [email.subject, email.preview, email.text, email.html]
 
-        // No place left unfilled, and no word missing.
-        expect(all.join('\n'), language).to.not.match(/{{|}}|undefined|null/)
-        expect(email.html, language).to.include(`<html lang="${language}">`)
-        expect(SummaryEmailTest.visible(email.html), language).to.include(
-          email.text.split('\n')[0],
-        )
+          // No place left unfilled, and no word missing.
+          expect(all.join('\n'), language).to.not.match(/{{|}}|undefined|null/)
+          expect(email.html, language).to.include(`<html lang="${language}">`)
+          expect(SummaryEmailTest.visible(email.html), language).to.include(
+            email.text.split('\n')[0],
+          )
+        }
       }
     }
 
     const projects = (language: SummaryLanguage, count: number) =>
-      SummaryEmail.daily({
+      SummaryEmail.of({
         ...DAILY,
         language,
         figures: {
@@ -481,8 +637,8 @@ export class SummaryEmailTest {
   /** "Words": the positioning rules of docs/reports-and-positioning.md. */
   @test()
   itSaysTimeOnYourProjectsAndNeverActivityOrMonitoring() {
-    const tracked = SummaryEmail.daily(DAILY)
-    const nothing = SummaryEmail.daily({
+    const tracked = SummaryEmail.of(DAILY)
+    const nothing = SummaryEmail.of({
       ...DAILY,
       figures: { peopleSeconds: 0, agentsSeconds: 0, projects: [] },
     })
@@ -541,8 +697,17 @@ export class SummaryEmailTest {
       )
       // The footer of a scheduled one names the checkbox that sends it, as
       // the tab labels it.
-      expect(wording.dailyTitle, language).to.equal(
-        dashboard['summaryEmails.kinds.daily.label'],
+      for (const kind of SUMMARY_KINDS) {
+        expect(wording.title[kind], `${language} ${kind}`).to.equal(
+          dashboard[`summaryEmails.kinds.${kind}.label`],
+        )
+      }
+      // A week reads on the tab's status line as it does in the email.
+      expect(wording.weekInMonth, language).to.equal(
+        dashboard['summaryEmails.period.weekInMonth'],
+      )
+      expect(wording.weekOverMonths, language).to.equal(
+        dashboard['summaryEmails.period.weekOverMonths'],
       )
     }
   }

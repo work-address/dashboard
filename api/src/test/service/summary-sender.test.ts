@@ -7,7 +7,7 @@ import { SummaryEmailRecord } from '@/entity/summary-email-record'
 import { TimeAgent } from '@/entity/time-agent'
 import { User } from '@/entity/user'
 import { IConfigParameters, IMailSettings } from '@/model/config'
-import { SummaryLanguage } from '@/model/summary-email'
+import { SummaryKind, SummaryLanguage } from '@/model/summary-email'
 import { runPromise } from '@/service/effect-bridge'
 import { SummaryEmailManager } from '@/service/summary-email-manager'
 import { SummarySender } from '@/service/summary-sender'
@@ -61,11 +61,12 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     await super.after()
   }
 
-  /** A Google account that owns a project, with the daily ticked at a moment. */
+  /** A Google account that owns a project, with kinds ticked at a moment. */
   private async owner(
     tickedAt: string | null,
     timeZone = 'Asia/Tokyo',
     language: SummaryLanguage = 'en',
+    kinds: SummaryKind[] = ['daily'],
   ): Promise<{ owner: User; project: Project }> {
     const created = await this.userFixture.createGoogleUser()
 
@@ -83,7 +84,7 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     if (tickedAt) {
       await this.summaries.save(
         owner,
-        { kinds: ['daily'], timeZone, language },
+        { kinds, timeZone, language },
         at(tickedAt),
       )
     }
@@ -461,7 +462,15 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     expect(await this.records(ticked.owner)).to.deep.equal([])
 
     this.config.mail = this.savedMail
-    await this.sender.run(at('2026-11-10T23:10:00Z'))
+    // An owner with no proven address is passed over, and is no failure:
+    // the run has nothing to say of them, now or on any later run.
+    expect(await this.sender.run(at('2026-11-10T23:10:00Z'))).to.deep.equal({
+      sent: 1,
+      nothing: 0,
+      missed: 0,
+      failed: 0,
+    })
+    expect(await this.records(wallet)).to.deep.equal([])
     expect(this.outbox.sent.map((mail) => mail.to)).to.deep.equal([
       ticked.owner.address,
     ])
@@ -478,6 +487,7 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     expect(await daily()).to.deep.equal({
       kind: 'daily',
       ticked: true,
+      blockedBy: null,
       lastSentAt: null,
       latest: null,
     })
@@ -486,6 +496,7 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     expect(await daily()).to.deep.equal({
       kind: 'daily',
       ticked: true,
+      blockedBy: null,
       lastSentAt: '2026-11-10T23:05:00.000Z',
       latest: {
         firstDay: '2026-11-10',
@@ -499,6 +510,7 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     expect(await daily()).to.deep.equal({
       kind: 'daily',
       ticked: true,
+      blockedBy: null,
       lastSentAt: '2026-11-10T23:05:00.000Z',
       latest: {
         firstDay: '2026-11-11',
@@ -506,5 +518,273 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
         outcome: 'nothing',
       },
     })
+  }
+
+  @test()
+  @timeout(10000)
+  async aWeeklyLeavesOnMondayAboutMondayToSunday() {
+    // Ticked on Monday the 9th at 9:00 in Tokyo, after that morning's 8:00.
+    const { owner, project } = await this.owner(
+      '2026-11-09T00:00:00Z',
+      'Asia/Tokyo',
+      'en',
+      ['weekly'],
+    )
+
+    // Tuesday the 10th and Saturday the 14th, at noon in Tokyo.
+    await this.track(project, owner, '2026-11-10T03:00:00Z')
+    await this.track(project, owner, '2026-11-14T03:00:00Z')
+
+    // Every morning of the week, and a minute before 8:00 on Monday the
+    // 16th: nothing.
+    for (const run of ['2026-11-12T23:00:00Z', '2026-11-15T22:59:00Z']) {
+      await this.sender.run(at(run))
+    }
+    expect(this.outbox.sent).to.have.length(0)
+
+    expect(await this.sender.run(at('2026-11-15T23:00:00Z'))).to.include({
+      sent: 1,
+    })
+
+    const [mail] = this.outbox.sent
+
+    expect(mail.subject).to.equal('Weekly summary: November 9 to 15')
+    expect(mail.text).to.include(
+      [
+        'Weekly summary',
+        'November 9 to 15',
+        '',
+        'People  2 hr',
+        'Agents  0 min',
+        '',
+        'Website redesign  2 hr',
+        '  Olga Owner  2 hr',
+        '',
+        'Open the Dashboard',
+        `https://app.example.com/?from=2026-11-09&to=2026-11-15&projects=${project.id}`,
+      ].join('\n'),
+    )
+    expect(mail.text).to.include(
+      'You get this because “Weekly summary” is ticked in your Work Address settings.',
+    )
+
+    // It went once, however often the job runs that week.
+    await this.sender.run(at('2026-11-15T23:10:00Z'))
+    await this.sender.run(at('2026-11-18T05:00:00Z'))
+    expect(this.outbox.sent).to.have.length(1)
+    expect(await this.records(owner)).to.deep.equal(['weekly 2026-11-09 sent'])
+  }
+
+  @test()
+  @timeout(10000)
+  async aMonthlyLeavesOnTheFirstAboutTheMonthBefore() {
+    const { owner, project } = await this.owner(
+      '2026-11-05T00:00:00Z',
+      'Asia/Tokyo',
+      'en',
+      ['monthly'],
+    )
+
+    await this.track(project, owner, '2026-11-10T03:00:00Z')
+    await this.track(project, owner, '2026-11-30T03:00:00Z', 30)
+    // The 1st of December in Tokyo, which is not November's.
+    await this.track(project, owner, '2026-11-30T16:00:00Z')
+
+    await this.sender.run(at('2026-11-30T22:59:00Z'))
+    expect(this.outbox.sent).to.have.length(0)
+
+    // 8:00 on 1 December in Tokyo.
+    expect(await this.sender.run(at('2026-11-30T23:00:00Z'))).to.include({
+      sent: 1,
+    })
+
+    const [mail] = this.outbox.sent
+
+    expect(mail.subject).to.equal('Monthly summary: November 2026')
+    expect(mail.text).to.include('People  1 hr 30 min')
+    expect(mail.text).to.include(
+      `https://app.example.com/?from=2026-11-01&to=2026-11-30&projects=${project.id}`,
+    )
+
+    await this.sender.run(at('2026-12-10T05:00:00Z'))
+    expect(this.outbox.sent).to.have.length(1)
+    expect(await this.records(owner)).to.deep.equal(['monthly 2026-11-01 sent'])
+  }
+
+  /** "Coinciding kinds": the record's Monday 1 February 2027. */
+  @test()
+  @timeout(10000)
+  async kindsThatFallOnTheSameMorningStaySeparateEmails() {
+    // All three ticked on Sunday 31 January at 9:00 in Tokyo.
+    const { owner, project } = await this.owner(
+      '2027-01-31T00:00:00Z',
+      'Asia/Tokyo',
+      'en',
+      ['daily', 'weekly', 'monthly'],
+    )
+
+    // Noon on that Sunday.
+    await this.track(project, owner, '2027-01-31T03:00:00Z')
+
+    expect(await this.sender.run(at('2027-01-31T23:00:00Z'))).to.deep.equal({
+      sent: 3,
+      nothing: 0,
+      missed: 0,
+      failed: 0,
+    })
+    expect(this.outbox.sent.map((mail) => mail.subject).sort()).to.deep.equal([
+      'Daily summary: Sunday, January 31',
+      'Monthly summary: January 2027',
+      'Weekly summary: January 25 to 31',
+    ])
+    // Each is a summary of its own to the mail service too.
+    expect(
+      new Set(
+        this.outbox.sent.map(
+          (mail) =>
+            /Resend-Idempotency-Key: (\S+)/i.exec(
+              mail.raw.split(/\n[ \t]+/).join(' '),
+            )?.[1],
+        ),
+      ).size,
+    ).to.equal(3)
+    expect(
+      this.outbox.sent.every((mail) =>
+        mail.raw
+          .split(/\n[ \t]+/)
+          .join(' ')
+          .includes('Resend-Idempotency-Key: summary-'),
+      ),
+    ).to.equal(true)
+    expect(await this.records(owner)).to.deep.equal([
+      'monthly 2027-01-01 sent',
+      'weekly 2027-01-25 sent',
+      'daily 2027-01-31 sent',
+    ])
+  }
+
+  /** "Late": a weekly or a monthly is retried for three days. */
+  @test()
+  @timeout(10000)
+  async aWeeklyThatCannotGoOutIsTriedForThreeDaysAndThenMissed() {
+    const { owner, project } = await this.owner(
+      '2026-11-09T00:00:00Z',
+      'Asia/Tokyo',
+      'en',
+      ['weekly'],
+    )
+
+    await this.track(project, owner, '2026-11-10T03:00:00Z')
+
+    // Due at 8:00 on Monday the 16th in Tokyo; the mail server is down
+    // then, and on each run up to ten minutes before 8:00 on Thursday.
+    for (const run of [
+      '2026-11-15T23:00:00Z',
+      '2026-11-17T23:00:00Z',
+      '2026-11-18T22:50:00Z',
+    ]) {
+      this.mailDown()
+      expect(await this.sender.run(at(run))).to.include({ failed: 1 })
+    }
+    expect(await this.records(owner)).to.deep.equal([])
+
+    // On Thursday at 8:00 its three days are over.
+    expect(await this.sender.run(at('2026-11-18T23:00:00Z'))).to.include({
+      sent: 0,
+      missed: 1,
+    })
+    expect(this.outbox.sent).to.have.length(0)
+    expect(await this.records(owner)).to.deep.equal([
+      'weekly 2026-11-09 missed',
+    ])
+    expect((await this.summaries.state(owner)).kinds[1]).to.deep.include({
+      kind: 'weekly',
+      ticked: true,
+      latest: {
+        firstDay: '2026-11-09',
+        lastDay: '2026-11-15',
+        outcome: 'missed',
+      },
+    })
+  }
+
+  @test()
+  @timeout(10000)
+  async aMonthlyStillGoesTwoDaysLate() {
+    const { owner, project } = await this.owner(
+      '2026-11-05T00:00:00Z',
+      'Asia/Tokyo',
+      'en',
+      ['monthly'],
+    )
+
+    await this.track(project, owner, '2026-11-10T03:00:00Z')
+
+    // The server's first run is at 8:00 on 3 December in Tokyo.
+    expect(await this.sender.run(at('2026-12-02T23:00:00Z'))).to.include({
+      sent: 1,
+    })
+    expect(this.outbox.sent[0].subject).to.equal(
+      'Monthly summary: November 2026',
+    )
+  }
+
+  /** "Plans": the monthly needs a plan that keeps a month. */
+  @test()
+  @timeout(10000)
+  async aMonthlyOnTheFreePlanIsNotSentAndAnUpgradeResumesIt() {
+    // A hosted server, where accounts have plans.
+    this.config.entitlementSecret = 'a-billing-secret'
+
+    const { owner, project } = await this.owner(null)
+    const plan = (premium: boolean) =>
+      this.conn.getRepository(User).update(owner.id, { premium })
+
+    // Ticked while on Premium, then the plan ended.
+    await plan(true)
+    owner.premium = true
+    await this.summaries.save(
+      owner,
+      { kinds: ['monthly'], timeZone: 'Asia/Tokyo', language: 'en' },
+      at('2026-11-05T00:00:00Z'),
+    )
+    await plan(false)
+    await this.track(project, owner, '2026-11-10T03:00:00Z')
+
+    // Due on 1 December: nothing is sent, on that run or on a later one.
+    expect(await this.sender.run(at('2026-11-30T23:00:00Z'))).to.deep.equal({
+      sent: 0,
+      nothing: 0,
+      missed: 0,
+      failed: 0,
+    })
+    expect(this.outbox.sent).to.have.length(0)
+    expect(await this.records(owner)).to.deep.equal(['monthly 2026-11-01 held'])
+
+    // The tick stays.
+    owner.premium = false
+
+    const [, , monthly] = (await this.summaries.state(owner)).kinds
+
+    expect(monthly).to.deep.include({
+      kind: 'monthly',
+      ticked: true,
+      blockedBy: 'needs-premium',
+    })
+
+    // An upgrade the next day does not bring November's back: the plan is
+    // the one the owner had when it was due.
+    await plan(true)
+    await this.sender.run(at('2026-12-01T23:00:00Z'))
+    expect(this.outbox.sent).to.have.length(0)
+
+    // December's goes on 1 January, with no visit to Settings.
+    await this.track(project, owner, '2026-12-10T03:00:00Z')
+    expect(await this.sender.run(at('2026-12-31T23:00:00Z'))).to.include({
+      sent: 1,
+    })
+    expect(this.outbox.sent[0].subject).to.equal(
+      'Monthly summary: December 2026',
+    )
   }
 }

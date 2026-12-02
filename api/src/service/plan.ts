@@ -69,6 +69,15 @@ export class Plan {
       : moment.utc(now).subtract(FREE_RETENTION_DAYS, 'days').toDate()
   }
 
+  /**
+   * Whether this owner's plan keeps a whole calendar month of history, which
+   * a monthly summary email needs: on the 1st the free plan would show only
+   * the month's last two weeks.
+   */
+  public keepsMonth(owner: Pick<User, 'premium'> | null | undefined): boolean {
+    return this.keptFrom(owner) === null
+  }
+
   /** The longest any screenshot is kept here: hosted has a limit, self-hosted none. */
   public screenshotLimitDays(): number | null {
     return this.entitlement.isSaaS() ? HOSTED_SCREENSHOT_RETENTION_DAYS : null

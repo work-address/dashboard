@@ -1,19 +1,28 @@
 import { suite, test } from '@testdeck/mocha'
 import { expect } from 'chai'
 
-import { SummarySchedule } from '@/service/summary-schedule'
+import { SummaryKind } from '@/model/summary-email'
+import { ISummaryDue, SummarySchedule } from '@/service/summary-schedule'
 
 const at = (instant: string) => new Date(instant)
 
 /** The daily in its send window at an instant, as `day due-instant`. */
 const daily = (now: string, timeZone: string) => {
-  const { period, dueAt } = SummarySchedule.daily(at(now), timeZone)
+  const { period, dueAt } = SummarySchedule.latest('daily', at(now), timeZone)
 
   expect(period.lastDay).to.equal(period.firstDay)
   expect(period.timeZone).to.equal(timeZone)
 
   return `${period.firstDay} due ${dueAt.toISOString()}`
 }
+
+/** A summary as `first..last due instant until instant`. */
+const told = ({ period, dueAt, until }: ISummaryDue) =>
+  `${period.firstDay}..${period.lastDay} due ${dueAt.toISOString()} until ${until.toISOString()}`
+
+/** The latest summary of a kind that has come due at an instant. */
+const latest = (kind: SummaryKind, now: string, timeZone = 'Europe/Lisbon') =>
+  told(SummarySchedule.latest(kind, at(now), timeZone))
 
 /**
  * When a summary leaves (docs/summary-emails.md, "When it is sent"): at 8:00
@@ -96,19 +105,134 @@ export class SummaryScheduleTest {
 
   @test()
   theOneBeforeIsTheDayBefore() {
-    const current = SummarySchedule.daily(
+    const current = SummarySchedule.latest(
+      'daily',
       at('2026-12-02T08:05:00Z'),
       'Europe/Lisbon',
     )
-    const before = SummarySchedule.before(current)
+    const before = SummarySchedule.before('daily', current)
 
     expect(before.period.firstDay).to.equal('2026-11-30')
     expect(before.dueAt.toISOString()).to.equal('2026-12-01T08:00:00.000Z')
     // Across the clock change too.
     expect(
       SummarySchedule.before(
-        SummarySchedule.daily(at('2026-10-26T09:00:00Z'), 'Europe/Lisbon'),
+        'daily',
+        SummarySchedule.latest(
+          'daily',
+          at('2026-10-26T09:00:00Z'),
+          'Europe/Lisbon',
+        ),
       ).dueAt.toISOString(),
     ).to.equal('2026-10-25T08:00:00.000Z')
+  }
+
+  @test()
+  aDailyMayBeLateUntilTheNextIsDue() {
+    expect(latest('daily', '2026-12-02T08:00:00Z')).to.equal(
+      '2026-12-01..2026-12-01 due 2026-12-02T08:00:00.000Z until 2026-12-03T08:00:00.000Z',
+    )
+  }
+
+  @test()
+  aWeeklyCoversMondayToSundayAndIsDueOnMondayAtEight() {
+    // 30 November 2026 is a Monday. Lisbon is on UTC in winter.
+    expect(latest('weekly', '2026-11-30T08:00:00Z')).to.equal(
+      '2026-11-23..2026-11-29 due 2026-11-30T08:00:00.000Z until 2026-12-03T08:00:00.000Z',
+    )
+    // A second before, the latest one is the week before's, long out of
+    // its three days.
+    expect(latest('weekly', '2026-11-30T07:59:59Z')).to.equal(
+      '2026-11-16..2026-11-22 due 2026-11-23T08:00:00.000Z until 2026-11-26T08:00:00.000Z',
+    )
+    // It stays the latest all week, through Sunday night.
+    expect(latest('weekly', '2026-12-06T23:59:59Z')).to.equal(
+      '2026-11-23..2026-11-29 due 2026-11-30T08:00:00.000Z until 2026-12-03T08:00:00.000Z',
+    )
+    // Monday is Monday on the owner's calendar: 8:00 in Tokyo on Monday
+    // the 30th is 23:00 UTC on Sunday.
+    expect(latest('weekly', '2026-11-29T23:00:00Z', 'Asia/Tokyo')).to.equal(
+      '2026-11-23..2026-11-29 due 2026-11-29T23:00:00.000Z until 2026-12-02T23:00:00.000Z',
+    )
+    // A week that runs over a month's end and a year's.
+    expect(latest('weekly', '2027-01-04T09:00:00Z')).to.equal(
+      '2026-12-28..2027-01-03 due 2027-01-04T08:00:00.000Z until 2027-01-07T08:00:00.000Z',
+    )
+  }
+
+  @test()
+  aMonthlyCoversTheCalendarMonthBeforeAndIsDueOnTheFirstAtEight() {
+    expect(latest('monthly', '2026-12-01T08:00:00Z')).to.equal(
+      '2026-11-01..2026-11-30 due 2026-12-01T08:00:00.000Z until 2026-12-04T08:00:00.000Z',
+    )
+    expect(latest('monthly', '2026-12-01T07:59:59Z')).to.equal(
+      '2026-10-01..2026-10-31 due 2026-11-01T08:00:00.000Z until 2026-11-04T08:00:00.000Z',
+    )
+    // The latest all month.
+    expect(latest('monthly', '2026-12-31T23:59:59Z')).to.equal(
+      '2026-11-01..2026-11-30 due 2026-12-01T08:00:00.000Z until 2026-12-04T08:00:00.000Z',
+    )
+    // December, from the other side of the year.
+    expect(latest('monthly', '2027-01-01T10:00:00Z')).to.equal(
+      '2026-12-01..2026-12-31 due 2027-01-01T08:00:00.000Z until 2027-01-04T08:00:00.000Z',
+    )
+    // February, short and in a leap year.
+    expect(latest('monthly', '2027-03-01T10:00:00Z')).to.equal(
+      '2027-02-01..2027-02-28 due 2027-03-01T08:00:00.000Z until 2027-03-04T08:00:00.000Z',
+    )
+    expect(latest('monthly', '2028-03-01T10:00:00Z')).to.equal(
+      '2028-02-01..2028-02-29 due 2028-03-01T08:00:00.000Z until 2028-03-04T08:00:00.000Z',
+    )
+    // The 1st on the owner's calendar: in Tokyo it comes at 15:00 UTC on
+    // the last day of the month, and its 8:00 at 23:00 UTC.
+    expect(latest('monthly', '2026-11-30T23:00:00Z', 'Asia/Tokyo')).to.equal(
+      '2026-11-01..2026-11-30 due 2026-11-30T23:00:00.000Z until 2026-12-03T23:00:00.000Z',
+    )
+  }
+
+  @test()
+  threeDaysLateAreThreeMorningsOnTheOwnersClock() {
+    // New York's clocks go back on Sunday 2 November 2025: 8:00 is 12:00
+    // UTC on the 1st and 13:00 UTC on the 4th.
+    expect(
+      latest('monthly', '2025-11-01T12:00:00Z', 'America/New_York'),
+    ).to.equal(
+      '2025-10-01..2025-10-31 due 2025-11-01T12:00:00.000Z until 2025-11-04T13:00:00.000Z',
+    )
+  }
+
+  @test()
+  onTheRecordsMondayAllThreeAreDue() {
+    // Monday 1 February 2027: Sunday's daily, the week of 25 to 31 January
+    // and the month of January.
+    const now = '2027-02-01T08:00:00Z'
+
+    expect(latest('daily', now)).to.include(
+      '2027-01-31..2027-01-31 due 2027-02-01T08:00',
+    )
+    expect(latest('weekly', now)).to.include(
+      '2027-01-25..2027-01-31 due 2027-02-01T08:00',
+    )
+    expect(latest('monthly', now)).to.include(
+      '2027-01-01..2027-01-31 due 2027-02-01T08:00',
+    )
+  }
+
+  @test()
+  theOneBeforeAWeeklyOrAMonthlyIsThePeriodBefore() {
+    const before = (kind: SummaryKind, now: string) =>
+      told(
+        SummarySchedule.before(
+          kind,
+          SummarySchedule.latest(kind, at(now), 'Europe/Lisbon'),
+        ),
+      )
+
+    expect(before('weekly', '2026-11-30T08:00:00Z')).to.equal(
+      '2026-11-16..2026-11-22 due 2026-11-23T08:00:00.000Z until 2026-11-26T08:00:00.000Z',
+    )
+    expect(before('monthly', '2027-03-01T08:00:00Z')).to.equal(
+      '2027-01-01..2027-01-31 due 2027-02-01T08:00:00.000Z until 2027-02-04T08:00:00.000Z',
+    )
   }
 }

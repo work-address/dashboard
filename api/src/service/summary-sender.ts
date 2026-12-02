@@ -4,12 +4,13 @@ import { getDataSource } from '@/connector/data-source'
 import { User } from '@/entity/user'
 import { IConfigParameters } from '@/model/config'
 import { ILogger } from '@/model/logging'
-import { SummaryKind } from '@/model/summary-email'
+import { SUMMARY_KINDS, SummaryKind } from '@/model/summary-email'
 import { SummaryEmailRecordRepository } from '@/repository/summary-email-record-repository'
 import { UserRepository } from '@/repository/user-repository'
 import { AccountAddress } from '@/service/account-address'
 import { ErrorFormatter } from '@/service/error-formatter'
 import { Mailer } from '@/service/mailer'
+import { Plan } from '@/service/plan'
 import { SummaryEmail } from '@/service/summary-email'
 import { SummaryFigures } from '@/service/summary-figures'
 import { SummaryPeriod } from '@/service/summary-period'
@@ -29,6 +30,18 @@ export interface ISummaryRun {
 /** The lock that keeps two API processes from sending the same emails. */
 const LOCK = `hashtext('summary-emails')`
 
+const DAY_MS = 86_400_000
+
+/**
+ * How many days back a run looks for what is already recorded: no summary
+ * in its time to be sent, or just out of it, started longer ago.
+ */
+const LOOK_BACK_DAYS: Record<SummaryKind, number> = {
+  daily: 5,
+  weekly: 20,
+  monthly: 70,
+}
+
 /**
  * The timed job (docs/summary-emails.md, "The timed job"): each run sends
  * the summary emails that are due and records what became of each.
@@ -36,16 +49,19 @@ const LOCK = `hashtext('summary-emails')`
  * A summary is due when it is past 8:00 in its owner's time zone on the
  * morning after its period, the kind was ticked before that moment, and
  * there is no record of it. One that cannot go out is tried again on every
- * run until the next is due, and then recorded as missed. The record is
- * written after the email has left, so a crash in between sends it twice
- * rather than never; the email carries a key that lets the mail service
- * drop the second.
+ * run while it is in its time, a day for a daily and three for a weekly or
+ * a monthly, and then recorded as missed. The record is written after the
+ * email has left, so a crash in between sends it twice rather than never;
+ * the email carries a key that lets the mail service drop the second.
+ *
+ * Kinds that fall on the same morning stay separate emails.
  */
 @injectable()
 export class SummarySender {
   @inject('ILogger') protected logger: ILogger
   @inject('Mailer') protected mailer: Mailer
   @inject('parameters') protected parameters: IConfigParameters
+  @inject('Plan') protected plan: Plan
   @inject('SummaryEmailRecordRepository')
   protected records: SummaryEmailRecordRepository
   @inject('SummaryFigures') protected figures: SummaryFigures
@@ -70,7 +86,18 @@ export class SummarySender {
       if (!locked) return null
 
       try {
-        return await this.sendDue('daily', now)
+        const done = SummarySender.nothingDone()
+
+        for (const kind of SUMMARY_KINDS) {
+          const ofKind = await this.sendDue(kind, now)
+
+          done.sent += ofKind.sent
+          done.nothing += ofKind.nothing
+          done.missed += ofKind.missed
+          done.failed += ofKind.failed
+        }
+
+        return done
       } finally {
         await runner.query(`SELECT pg_advisory_unlock(${LOCK})`)
       }
@@ -82,14 +109,21 @@ export class SummarySender {
   private async sendDue(kind: SummaryKind, now: Date): Promise<ISummaryRun> {
     const done = SummarySender.nothingDone()
     const owners = await this.users.findWithSummaryTicked(kind)
-    // No daily in its window, or just out of it, is older than this.
     const recorded = await this.records.recorded(
       owners.map((owner) => owner.id),
       kind,
-      new Date(now.getTime() - 5 * 86_400_000).toISOString().slice(0, 10),
+      new Date(now.getTime() - LOOK_BACK_DAYS[kind] * DAY_MS)
+        .toISOString()
+        .slice(0, 10),
     )
-    const has = (owner: User, { period }: ISummaryDue) =>
-      recorded.has(
+    const owed = (
+      owner: User,
+      tickedAt: number,
+      { period, dueAt }: ISummaryDue,
+    ) =>
+      // A tick starts with the next summary due, not one already due.
+      tickedAt < dueAt.getTime() &&
+      !recorded.has(
         SummaryEmailRecordRepository.key(owner.id, kind, period.firstDay),
       )
 
@@ -100,20 +134,27 @@ export class SummarySender {
       if (Number.isNaN(tickedAt) || !SummaryPeriod.isTimeZone(timeZone)) {
         continue
       }
+      // An owner with no proven address is paused, not failing: nothing is
+      // sent, recorded or logged until there is one.
+      if (!AccountAddress.isEmail(owner.address ?? '')) continue
 
-      const due = SummarySchedule.daily(now, timeZone)
-      const before = SummarySchedule.before(due)
+      const due = SummarySchedule.latest(kind, now, timeZone)
+      const before = SummarySchedule.before(kind, due)
 
       try {
-        // The one before had its day to go out, and that day is over.
-        if (tickedAt < before.dueAt.getTime() && !has(owner, before)) {
-          await this.records.record(owner.id, kind, before.period, 'missed')
-          done.missed++
+        // The one before had its time to go out, and that time is over.
+        if (owed(owner, tickedAt, before)) {
+          done.missed += await this.lapse(owner, kind, before)
         }
 
-        // A tick starts with the next summary due, not one already due.
-        if (tickedAt < due.dueAt.getTime() && !has(owner, due)) {
-          done[await this.deliver(owner, kind, due, now)]++
+        if (owed(owner, tickedAt, due)) {
+          if (!this.planKeeps(owner, kind)) {
+            await this.records.record(owner.id, kind, due.period, 'held')
+          } else if (now.getTime() >= due.until.getTime()) {
+            done.missed += await this.lapse(owner, kind, due)
+          } else {
+            done[await this.deliver(owner, kind, due, now)]++
+          }
         }
       } catch (error) {
         done.failed++
@@ -135,19 +176,44 @@ export class SummarySender {
   }
 
   /**
+   * Whether the owner's plan, as it is now that the summary is due, keeps
+   * the whole of a kind's period ("Plans"). A monthly on the free plan
+   * would show two weeks of its month, so it is held: not sent, and not
+   * sent later either, whatever the plan becomes.
+   */
+  private planKeeps(owner: User, kind: SummaryKind): boolean {
+    return !SummarySchedule.spansMonth(kind) || this.plan.keepsMonth(owner)
+  }
+
+  /**
+   * Records a summary whose time to be sent is over, and says how many
+   * were missed by it: none where the plan would have held it anyway.
+   */
+  private async lapse(
+    owner: User,
+    kind: SummaryKind,
+    { period }: ISummaryDue,
+  ): Promise<number> {
+    const kept = this.planKeeps(owner, kind)
+
+    await this.records.record(owner.id, kind, period, kept ? 'missed' : 'held')
+
+    return kept ? 1 : 0
+  }
+
+  /**
    * Reads a due summary's figures and sends it, or records that its period
-   * had nothing tracked. An owner with no proven address gets nothing, and
-   * no record: the summary stays due until its day is over.
+   * had nothing tracked.
    */
   private async deliver(
     owner: User,
     kind: SummaryKind,
     { period }: ISummaryDue,
     now: Date,
-  ): Promise<'sent' | 'nothing' | 'failed'> {
+  ): Promise<'sent' | 'nothing'> {
     const mail = this.parameters.mail
 
-    if (!mail || !AccountAddress.isEmail(owner.address ?? '')) return 'failed'
+    if (!mail) throw new Error('Mail is not set up')
 
     const figures = await this.figures.read(owner, period)
 
@@ -165,7 +231,8 @@ export class SummarySender {
       headers: {
         'Resend-Idempotency-Key': `summary-${kind}-${owner.id}-${period.firstDay}`,
       },
-      ...SummaryEmail.daily({
+      ...SummaryEmail.of({
+        kind,
         figures,
         period,
         language: owner.summaryEmails.language ?? 'en',

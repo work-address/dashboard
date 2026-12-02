@@ -1222,7 +1222,8 @@
             "enum": [
               "sent",
               "nothing",
-              "missed"
+              "missed",
+              "held"
             ]
           }
         },
@@ -1238,11 +1239,21 @@
           "kind": {
             "type": "string",
             "enum": [
-              "daily"
+              "daily",
+              "weekly",
+              "monthly"
             ]
           },
           "ticked": {
             "type": "boolean"
+          },
+          "blockedBy": {
+            "type": "string",
+            "enum": [
+              "needs-premium",
+              null
+            ],
+            "nullable": true
           },
           "lastSentAt": {
             "type": "string",
@@ -1265,7 +1276,9 @@
             "items": {
               "type": "string",
               "enum": [
-                "daily"
+                "daily",
+                "weekly",
+                "monthly"
               ]
             },
             "type": "array",

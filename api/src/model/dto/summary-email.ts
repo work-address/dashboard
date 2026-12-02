@@ -15,11 +15,13 @@ import {
   ISummaryEmailState,
   ISummaryKindState,
   SUMMARY_EMAIL_BLOCKS,
+  SUMMARY_KIND_BLOCKS,
   SUMMARY_KINDS,
   SUMMARY_LANGUAGES,
   SUMMARY_OUTCOMES,
   SummaryEmailBlock,
   SummaryKind,
+  SummaryKindBlock,
   SummaryLanguage,
   SummaryOutcome,
 } from '@/model/summary-email'
@@ -37,6 +39,16 @@ export class SummaryLatestDto {
 export class SummaryKindStateDto implements ISummaryKindState {
   @IsIn(SUMMARY_KINDS) kind: SummaryKind
   @IsBoolean() ticked: boolean
+
+  /** Why this kind alone cannot be ticked or sent; null when it can. */
+  @IsOptional()
+  @IsIn(SUMMARY_KIND_BLOCKS)
+  @JSONSchema({
+    type: 'string',
+    nullable: true,
+    enum: [...SUMMARY_KIND_BLOCKS, null],
+  })
+  blockedBy: SummaryKindBlock | null
 
   /** When the last one was sent, as an ISO instant; null when none was. */
   @IsOptional()

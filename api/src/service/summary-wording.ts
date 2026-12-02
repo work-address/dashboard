@@ -1,4 +1,8 @@
-import { SummaryLanguage } from '@/model/summary-email'
+import {
+  ISummaryPeriod,
+  SummaryKind,
+  SummaryLanguage,
+} from '@/model/summary-email'
 
 /**
  * The words of a summary email in one language. `{{name}}` marks where a
@@ -14,7 +18,15 @@ export interface ISummaryWording {
   locale: string
   /** The dashboard's `common.duration.*`, word for word. */
   duration: { hoursAndMinutes: string; hoursOnly: string; minutesOnly: string }
-  dailyTitle: string
+  /** Each kind's name, as its checkbox on the tab is labelled. */
+  title: Record<SummaryKind, string>
+  /**
+   * A week within one month: `{{first}}` and `{{last}}` are its two ends
+   * with their months, `{{firstDay}}` and `{{lastDay}}` their numbers alone.
+   */
+  weekInMonth: string
+  /** A week that runs over a month's end: `{{first}}` and `{{last}}`. */
+  weekOverMonths: string
   /** `{{title}}` and `{{period}}`. */
   subject: string
   people: string
@@ -48,7 +60,13 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
       hoursOnly: '{{hours}} hr',
       minutesOnly: '{{minutes}} min',
     },
-    dailyTitle: 'Daily summary',
+    title: {
+      daily: 'Daily summary',
+      weekly: 'Weekly summary',
+      monthly: 'Monthly summary',
+    },
+    weekInMonth: '{{first}} to {{lastDay}}',
+    weekOverMonths: '{{first}} to {{last}}',
     subject: '{{title}}: {{period}}',
     people: 'People',
     agents: 'Agents',
@@ -77,7 +95,13 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
       hoursOnly: '{{hours}} h',
       minutesOnly: '{{minutes}} min',
     },
-    dailyTitle: 'Resumen diario',
+    title: {
+      daily: 'Resumen diario',
+      weekly: 'Resumen semanal',
+      monthly: 'Resumen mensual',
+    },
+    weekInMonth: '{{firstDay}} al {{last}}',
+    weekOverMonths: '{{first}} al {{last}}',
     subject: '{{title}}: {{period}}',
     people: 'Personas',
     agents: 'Agentes',
@@ -106,7 +130,13 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
       hoursOnly: '{{hours}}時間',
       minutesOnly: '{{minutes}}分',
     },
-    dailyTitle: '日次サマリー',
+    title: {
+      daily: '日次サマリー',
+      weekly: '週次サマリー',
+      monthly: '月次サマリー',
+    },
+    weekInMonth: '{{first}}～{{lastDay}}日',
+    weekOverMonths: '{{first}}～{{last}}',
     subject: '{{title}}：{{period}}',
     people: 'メンバー',
     agents: 'エージェント',
@@ -136,7 +166,13 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
       hoursOnly: '{{hours}} ч',
       minutesOnly: '{{minutes}} мин',
     },
-    dailyTitle: 'Ежедневная сводка',
+    title: {
+      daily: 'Ежедневная сводка',
+      weekly: 'Еженедельная сводка',
+      monthly: 'Ежемесячная сводка',
+    },
+    weekInMonth: '{{firstDay}}–{{last}}',
+    weekOverMonths: '{{first}} – {{last}}',
     subject: '{{title}}: {{period}}',
     people: 'Люди',
     agents: 'Агенты',
@@ -165,7 +201,13 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
       hoursOnly: '{{hours}} 小时',
       minutesOnly: '{{minutes}} 分钟',
     },
-    dailyTitle: '每日摘要',
+    title: {
+      daily: '每日摘要',
+      weekly: '每周摘要',
+      monthly: '每月摘要',
+    },
+    weekInMonth: '{{first}}至{{lastDay}}日',
+    weekOverMonths: '{{first}}至{{last}}',
     subject: '{{title}}：{{period}}',
     people: '人员',
     agents: '智能体',
@@ -245,6 +287,43 @@ export class SummaryWording {
       new Date(`${day}T12:00:00Z`),
       { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' },
       language,
+    )
+  }
+
+  /**
+   * The days a summary of a kind covers, as its language writes them: a
+   * daily's day with its weekday, a weekly's two ends, a monthly's month
+   * with its year.
+   */
+  public static period(
+    kind: SummaryKind,
+    { firstDay, lastDay }: ISummaryPeriod,
+    language: SummaryLanguage,
+  ): string {
+    if (kind === 'daily') return SummaryWording.day(firstDay, language)
+
+    const on = (day: string, options: Intl.DateTimeFormatOptions) =>
+      SummaryWording.told(
+        new Date(`${day}T12:00:00Z`),
+        { ...options, timeZone: 'UTC' },
+        language,
+      )
+
+    if (kind === 'monthly') {
+      return on(firstDay, { month: 'long', year: 'numeric' })
+    }
+
+    const wording = WORDING[language]
+    const sameMonth = firstDay.slice(0, 7) === lastDay.slice(0, 7)
+
+    return SummaryWording.fill(
+      sameMonth ? wording.weekInMonth : wording.weekOverMonths,
+      {
+        first: on(firstDay, { month: 'long', day: 'numeric' }),
+        last: on(lastDay, { month: 'long', day: 'numeric' }),
+        firstDay: Number(firstDay.slice(8)),
+        lastDay: Number(lastDay.slice(8)),
+      },
     )
   }
 

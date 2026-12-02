@@ -21,6 +21,16 @@ const HOUR = 3600000
 const yesterday = (hoursAhead = 0) =>
   new Date(Date.now() + hoursAhead * HOUR - DAY).toISOString().slice(0, 10)
 
+/** The three checkboxes, in the order the tab shows them. */
+const KINDS = ['daily', 'weekly', 'monthly'] as const
+/** A kind nobody has ticked and nothing was ever sent of. */
+const UNTICKED = {
+  ticked: false,
+  blockedBy: null,
+  lastSentAt: null,
+  latest: null,
+}
+
 /**
  * Summary emails over HTTP (docs/summary-emails.md, "The dashboard"): what
  * the Settings tab is told, and the test email its button sends.
@@ -29,20 +39,26 @@ const yesterday = (hoursAhead = 0) =>
 export class SummaryEmailControllerTest extends BaseControllerTest {
   private outbox: MailOutbox
   private savedMail: IMailSettings | null
+  private savedSecret: string
 
   constructor() {
     super()
     this.outbox = this.container.get('MailTransport')
     this.savedMail = this.parameters.mail
+    this.savedSecret = this.parameters.entitlementSecret
   }
 
   async before() {
     await super.before()
     this.outbox.clear()
+    // Self-hosted, where no plan limits anything; the tests of the plan
+    // rule say where they are.
+    this.parameters.entitlementSecret = ''
   }
 
   async after() {
     this.parameters.mail = this.savedMail
+    this.parameters.entitlementSecret = this.savedSecret
     await super.after()
   }
 
@@ -395,7 +411,7 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
       email: owner.address,
       blockedBy: null,
       timeZone: null,
-      kinds: [{ kind: 'daily', ticked: false, lastSentAt: null, latest: null }],
+      kinds: KINDS.map((kind) => ({ ...UNTICKED, kind })),
     })
     expect(await this.stored(owner)).to.deep.equal({})
   }
@@ -418,7 +434,11 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
       email: owner.address,
       blockedBy: null,
       timeZone: 'Asia/Tokyo',
-      kinds: [{ kind: 'daily', ticked: true, lastSentAt: null, latest: null }],
+      kinds: KINDS.map((kind) => ({
+        ...UNTICKED,
+        kind,
+        ticked: kind === 'daily',
+      })),
     })
     expect(await this.state(owner)).to.deep.equal(saved.data)
 
@@ -442,9 +462,9 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
     // Unticked is unticked, and a later tick is a new one.
     const cleared = await this.save(owner, { kinds: [] })
 
-    expect(cleared.data.kinds).to.deep.equal([
-      { kind: 'daily', ticked: false, lastSentAt: null, latest: null },
-    ])
+    expect(cleared.data.kinds).to.deep.equal(
+      KINDS.map((kind) => ({ ...UNTICKED, kind })),
+    )
     expect((await this.stored(owner)).since).to.deep.equal({})
 
     await this.save(owner)
@@ -638,5 +658,86 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
     expect(sends('ana', 60_001)).to.equal(429)
     expect(sends('ben', 60_001)).to.equal(204)
     expect(limit.retryAfterSeconds('nobody', 0)).to.equal(0)
+  }
+
+  /** "Plans": daily and weekly on every plan, monthly on one that keeps a month. */
+  @test()
+  @timeout(10000)
+  async theMonthlyNeedsAPlanThatKeepsAMonth() {
+    const owner = await this.googleAccount()
+    const plan = (premium: boolean) =>
+      getDataSource().getRepository(User).update(owner.id, { premium })
+    const blocks = async () =>
+      (await this.state(owner)).kinds.map(
+        ({ kind, ticked, blockedBy }: Record<string, unknown>) =>
+          [kind, ticked ? 'ticked' : 'unticked', blockedBy ?? 'free'].join(' '),
+      )
+
+    await this.project(owner, 'Website redesign')
+
+    // A self-hosted server has no plans: every kind can be ticked.
+    this.parameters.entitlementSecret = ''
+    expect(await blocks()).to.deep.equal([
+      'daily unticked free',
+      'weekly unticked free',
+      'monthly unticked free',
+    ])
+
+    // A hosted server, on the free plan.
+    this.parameters.entitlementSecret = 'a-billing-secret'
+    expect(await blocks()).to.deep.equal([
+      'daily unticked free',
+      'weekly unticked free',
+      'monthly unticked needs-premium',
+    ])
+
+    const refused = await this.save(owner, {
+      kinds: ['daily', 'weekly', 'monthly'],
+    })
+
+    expect(refused.status).to.equal(409)
+    expect(refused.data).to.include({
+      name: 'SummaryEmailUnavailableException',
+      reason: 'needs-premium',
+    })
+    expect(await this.stored(owner)).to.deep.equal({})
+
+    // Daily and weekly work on every plan.
+    expect(
+      (await this.save(owner, { kinds: ['daily', 'weekly'] })).status,
+    ).to.equal(200)
+
+    // On Premium the monthly can be ticked.
+    await plan(true)
+    expect(
+      (await this.save(owner, { kinds: ['daily', 'weekly', 'monthly'] }))
+        .status,
+    ).to.equal(200)
+
+    const ticked = (await this.stored(owner)).since
+
+    // The tick survives a drop to Free: the tab can be saved with it,
+    // and it keeps the moment it was ticked.
+    await plan(false)
+    expect(await blocks()).to.deep.equal([
+      'daily ticked free',
+      'weekly ticked free',
+      'monthly ticked needs-premium',
+    ])
+    expect(
+      (
+        await this.save(owner, {
+          kinds: ['daily', 'weekly', 'monthly'],
+          timeZone: 'Europe/Lisbon',
+        })
+      ).status,
+    ).to.equal(200)
+    expect((await this.stored(owner)).since).to.deep.equal(ticked)
+
+    // Unticked on Free, it cannot be ticked again there.
+    await this.save(owner, { kinds: ['daily'] })
+    expect(
+      (await this.save(owner, { kinds: ['daily', 'monthly'] })).status,
+    ).to.equal(409)
   }
 }

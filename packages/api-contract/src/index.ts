@@ -185,16 +185,23 @@ const summarySave = (
   body: { kinds: ['daily'], timeZone: 'Asia/Tokyo', language: 'ja', ...fields },
 })
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/** The tab's three checkboxes as `kind ticked`, in the order it shows them. */
+const summaryTicks = (body: any) =>
+  (body.kinds ?? [])
+    .map((kind: any) => `${kind.kind} ${kind.ticked}`)
+    .join(', ')
+
 const tickedInTokyo = (body: any) =>
   body.timeZone === 'Asia/Tokyo' &&
   body.blockedBy === null &&
-  JSON.stringify(body.kinds) ===
-    JSON.stringify([
-      { kind: 'daily', ticked: true, lastSentAt: null, latest: null },
-    ])
+  summaryTicks(body) === 'daily true, weekly false, monthly false' &&
+  body.kinds.every(
+    (kind: any) => kind.lastSentAt === null && kind.latest === null,
+  )
     ? undefined
     : `the tab is told ${JSON.stringify(body)}`
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 const search = (): ContractRequest => ({
   method: 'post',
@@ -1865,10 +1872,7 @@ export const CONTRACT_SCENARIOS: ContractScenario[] = [
     status: 200,
     check: (body) =>
       body.timeZone === null &&
-      JSON.stringify(body.kinds) ===
-        JSON.stringify([
-          { kind: 'daily', ticked: false, lastSentAt: null, latest: null },
-        ])
+      summaryTicks(body) === 'daily false, weekly false, monthly false'
         ? undefined
         : `the tab is told ${JSON.stringify(body)}`,
   },
@@ -1883,6 +1887,25 @@ export const CONTRACT_SCENARIOS: ContractScenario[] = [
       request: summaryState,
       status: 200,
       check: tickedInTokyo,
+    },
+  },
+  {
+    name: 'the weekly is ticked beside the daily, and each is its own',
+    as: 'googleOwner',
+    request: () => summarySave({ kinds: ['weekly', 'daily'] }),
+    status: 200,
+    check: (body) =>
+      summaryTicks(body) === 'daily true, weekly true, monthly false'
+        ? undefined
+        : `the tab is told ${JSON.stringify(body)}`,
+    after: {
+      as: 'googleOwner',
+      request: () => summarySave({ kinds: ['weekly'] }),
+      status: 200,
+      check: (body) =>
+        summaryTicks(body) === 'daily false, weekly true, monthly false'
+          ? undefined
+          : `the tab is told ${JSON.stringify(body)}`,
     },
   },
   {

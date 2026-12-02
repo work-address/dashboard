@@ -6,16 +6,23 @@ import SummaryEmailUnavailableException from '@/exception/summary-email-unavaila
 import SummaryTestLimitedException from '@/exception/summary-test-limited-exception'
 import { IConfigParameters } from '@/model/config'
 import { SummarySettingsDto, SummaryTestDto } from '@/model/dto/summary-email'
-import { ISummaryEmailState, SUMMARY_KINDS } from '@/model/summary-email'
+import {
+  ISummaryEmailState,
+  SUMMARY_KINDS,
+  SummaryKind,
+  SummaryKindBlock,
+} from '@/model/summary-email'
 import { ProjectRepository } from '@/repository/project-repository'
 import { SummaryEmailRecordRepository } from '@/repository/summary-email-record-repository'
 import { UserRepository } from '@/repository/user-repository'
 import { AccountAddress } from '@/service/account-address'
 import { runPromise } from '@/service/effect-bridge'
 import { Mailer } from '@/service/mailer'
+import { Plan } from '@/service/plan'
 import { SummaryEmail } from '@/service/summary-email'
 import { SummaryFigures } from '@/service/summary-figures'
 import { SummaryPeriod } from '@/service/summary-period'
+import { SummarySchedule } from '@/service/summary-schedule'
 import { SummaryTestLimit } from '@/service/summary-test-limit'
 
 /** How many test emails an account may send in any 24 hours. */
@@ -31,6 +38,7 @@ const DAY_MS = 86_400_000
 @injectable()
 export class SummaryEmailManager {
   @inject('Mailer') protected mailer: Mailer
+  @inject('Plan') protected plan: Plan
   @inject('ProjectRepository') protected projects: ProjectRepository
   @inject('SummaryEmailRecordRepository')
   protected records: SummaryEmailRecordRepository
@@ -61,6 +69,7 @@ export class SummaryEmailManager {
           return {
             kind,
             ticked: Boolean(settings.since?.[kind]),
+            blockedBy: this.kindBlock(user, kind),
             lastSentAt: lastSent?.sentAt?.toISOString() ?? null,
             latest: latest && {
               firstDay: latest.firstDay,
@@ -76,9 +85,9 @@ export class SummaryEmailManager {
   /**
    * Saves the tab: which kinds are ticked, the time zone, and the language
    * the dashboard was showing, which summaries are then written in. A kind
-   * is ticked only where a summary can be sent, so a tick always means mail
-   * will come; one that is already ticked stays, with the moment it was
-   * ticked, whatever has changed since.
+   * is ticked only where a summary can be sent, on a plan that keeps its
+   * period, so a tick always means mail will come; one that is already
+   * ticked stays, with the moment it was ticked, whatever has changed since.
    */
   public async save(
     user: User,
@@ -97,6 +106,12 @@ export class SummaryEmailManager {
       throw new SummaryEmailUnavailableException(blockedBy)
     }
 
+    const kindBlock = added
+      .map((kind) => this.kindBlock(user, kind))
+      .find((block) => block !== null)
+
+    if (kindBlock) throw new SummaryEmailUnavailableException(kindBlock)
+
     user.summaryEmails = {
       ...user.summaryEmails,
       since: Object.fromEntries(
@@ -110,6 +125,17 @@ export class SummaryEmailManager {
       .update(user.id, { summaryEmails: user.summaryEmails })
 
     return this.state(user)
+  }
+
+  /**
+   * What stands in the way of one kind alone ("Plans"): the monthly needs a
+   * plan that keeps a month. A monthly ticked before the plan ended stays
+   * ticked, and is not sent until the plan is back.
+   */
+  private kindBlock(user: User, kind: SummaryKind): SummaryKindBlock | null {
+    return SummarySchedule.spansMonth(kind) && !this.plan.keepsMonth(user)
+      ? 'needs-premium'
+      : null
   }
 
   /** Where the account's summaries go, and what stands in the way of one. */
@@ -177,7 +203,8 @@ export class SummaryEmailManager {
     await this.mailer.send({
       kind: 'summary-test',
       to: email,
-      ...SummaryEmail.daily({
+      ...SummaryEmail.of({
+        kind: 'daily',
         figures,
         period,
         language: request.language,

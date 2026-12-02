@@ -2,6 +2,7 @@ import {
   ISummaryEmailContent,
   ISummaryFigures,
   ISummaryPeriod,
+  SummaryKind,
   SummaryLanguage,
 } from '@/model/summary-email'
 import { SummaryWording } from '@/service/summary-wording'
@@ -75,6 +76,8 @@ const ROW = {
 }
 
 export interface ISummaryEmailInput {
+  /** Which summary it is: the heading and how its dates are written. */
+  kind: SummaryKind
   figures: ISummaryFigures
   period: ISummaryPeriod
   language: SummaryLanguage
@@ -125,8 +128,11 @@ interface ISummaryView {
  * but the dashboard, so nothing in it can tell who opened or pressed what.
  */
 export class SummaryEmail {
-  /** The daily summary: one of the owner's days. */
-  public static daily(input: ISummaryEmailInput): ISummaryEmailContent {
+  /**
+   * A summary of one kind. The three differ only in the heading and in how
+   * the dates are written.
+   */
+  public static of(input: ISummaryEmailInput): ISummaryEmailContent {
     const view = SummaryEmail.view(input)
 
     return {
@@ -138,11 +144,12 @@ export class SummaryEmail {
   }
 
   private static view(input: ISummaryEmailInput): ISummaryView {
-    const { figures, period, language, readAt, publicUrl, sentBecause } = input
+    const { kind, figures, period, language, readAt, publicUrl, sentBecause } =
+      input
     const wording = SummaryWording.of(language)
     const time = (seconds: number) => SummaryWording.duration(seconds, language)
-    const title = wording.dailyTitle
-    const day = SummaryWording.day(period.firstDay, language)
+    const title = wording.title[kind]
+    const day = SummaryWording.period(kind, period, language)
     const tracked = figures.projects.length > 0
 
     return {
@@ -160,7 +167,7 @@ export class SummaryEmail {
         : wording.previewNothing,
       title,
       // On a line of its own a date starts with a capital, which Spanish
-      // and Russian do not give a weekday inside a sentence.
+      // and Russian do not give a weekday or a month inside a sentence.
       period: day.charAt(0).toLocaleUpperCase(wording.locale) + day.slice(1),
       totals: [
         { label: wording.people, time: time(figures.peopleSeconds) },
