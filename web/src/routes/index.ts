@@ -21,6 +21,11 @@ import {
   type DashboardAddress,
 } from './dashboard-address'
 import {
+  readSettingsAddress,
+  writeSettingsAddress,
+  type SettingsAddress,
+} from './settings-address'
+import {
   readTimeAddress,
   writeTimeAddress,
   type TimeAddress,
@@ -59,7 +64,8 @@ type MainRoutes = Route<
   Route<'/invoice', 'invoices'> &
   Route<'/report/:token', 'report', NoChildRoutes, { token: string }> &
   Route<'/report', 'reports'> &
-  Route<'/settings', 'settings'> &
+  Route<'/settings', 'settings', NoChildRoutes, SettingsAddress | void> &
+  Addressed<'settings', SettingsAddress> &
   Route<
     'https://facebook.com/:userId',
     'facebook',
@@ -215,7 +221,10 @@ export const routes: MainRoutes = {
   // `/profile/:id/edit`, reached without knowing one's id.
   settings: {
     schema: '/settings',
-    build: () => '/settings',
+    build: (address) =>
+      withSearch('/settings', writeSettingsAddress(address || undefined)),
+    read: readSettingsAddress,
+    write: writeSettingsAddress,
 
     desktopOrder: 3.5,
     mobileOrder: 3.5,
@@ -352,5 +361,10 @@ export type {
   AgentsPeriod,
 } from './agents-address'
 export type { DashboardAddress } from './dashboard-address'
+export {
+  SETTINGS_TABS,
+  type SettingsAddress,
+  type SettingsTab,
+} from './settings-address'
 export type { TimeAddress, TimeRangeParam } from './time-address'
 export { SHARED_PARAMS } from './address'

@@ -534,6 +534,10 @@ export class SummaryEmailTest {
       expect(wording.openDashboard, language).to.include(
         dashboard['header.nav.dashboard'],
       )
+      // The test email names the button its reader pressed, as it is labelled.
+      expect(wording.testNote, language).to.include(
+        dashboard['summaryEmails.test.action'],
+      )
     }
   }
 

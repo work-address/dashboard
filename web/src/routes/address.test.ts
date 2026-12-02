@@ -64,10 +64,56 @@ describe('page addresses round-trip', () => {
     expect(routes.agents.read(routes.agents.write(address))).toEqual(address)
   })
 
+  it('settings: reads back the tab it writes, and no other', () => {
+    for (const tab of ['details', 'links', 'account', 'emails'] as const) {
+      expect(routes.settings.read(routes.settings.write({ tab }))).toEqual({
+        tab,
+      })
+    }
+
+    expect(routes.settings.read(new URLSearchParams('tab=billing'))).toEqual({})
+    expect(routes.settings.read(new URLSearchParams())).toEqual({})
+  })
+
   it('leaves an empty address bare', () => {
     expect(routes.dashboard.build()).toBe('/')
     expect(routes.time.build()).toBe('/time')
     expect(routes.agents.build({})).toBe('/agents')
+    expect(routes.settings.build()).toBe('/settings')
+    expect(routes.settings.build({})).toBe('/settings')
+  })
+})
+
+/** docs/summary-emails.md in the home repo: where the links in an email lead. */
+describe('links a summary email carries', () => {
+  it('opens the Dashboard on the summary’s day and the owned projects that had time', () => {
+    // As the API writes it: one day, both ends, the ids joined by a comma.
+    const link = `/?from=2026-12-01&to=2026-12-01&projects=${A}%2C${B}`
+
+    expect(routes.dashboard.read(searchOf(link))).toEqual({
+      from: '2026-12-01',
+      to: '2026-12-01',
+      projectIds: [A, B],
+      userIds: [],
+    })
+    // Past forty projects it carries the day alone.
+    expect(
+      routes.dashboard.read(searchOf('/?from=2026-12-01&to=2026-12-01')),
+    ).toEqual({
+      from: '2026-12-01',
+      to: '2026-12-01',
+      projectIds: [],
+      userIds: [],
+    })
+  })
+
+  it('opens Settings on the Email summaries tab', () => {
+    expect(routes.settings.build({ tab: 'emails' })).toBe(
+      '/settings?tab=emails',
+    )
+    expect(routes.settings.read(searchOf('/settings?tab=emails'))).toEqual({
+      tab: 'emails',
+    })
   })
 })
 

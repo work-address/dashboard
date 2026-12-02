@@ -1,5 +1,6 @@
 import {
   ArrowLeftIcon,
+  EnvelopeClosedIcon,
   Link2Icon,
   LockClosedIcon,
   PersonIcon,
@@ -31,7 +32,8 @@ import { ProfileEditPreview } from './profile-edit-preview'
 import { saveProfileMutation } from '@/entities/profile'
 import { ConnectedWalletCard } from '@/features/connected-wallet'
 import { LocalWalletCard } from '@/features/local-wallet'
-import { routes } from '@/routes'
+import { SummaryEmailSettings } from '@/features/summary-email'
+import { routes, type SettingsTab } from '@/routes'
 import {
   IconButton,
   LoadFailure,
@@ -47,16 +49,15 @@ import {
 
 const FORM_ID = 'profile-edit-form'
 
-type ProfileEditTab = 'details' | 'links' | 'account'
-
 const TABS: {
-  id: ProfileEditTab
+  id: SettingsTab
   labelKey: string
   icon: typeof PersonIcon
 }[] = [
   { id: 'details', labelKey: 'settings.tabs.profile', icon: PersonIcon },
   { id: 'links', labelKey: 'settings.tabs.links', icon: Link2Icon },
   { id: 'account', labelKey: 'settings.tabs.account', icon: LockClosedIcon },
+  { id: 'emails', labelKey: 'settings.tabs.emails', icon: EnvelopeClosedIcon },
 ]
 
 const LINK_FIELDS = new Set<string>(SOCIAL_LINKS.map(({ name }) => name))
@@ -86,12 +87,18 @@ const EMPTY_FORM_VALUES: ProfileEditFormState = {
 
 export const ProfileEdit = ({ variant = 'edit' }: Props) => {
   const { t } = useTranslation()
-  // Every section stays mounted and only hides, so switching keeps the draft.
-  const [tab, setTab] = useState<ProfileEditTab>('details')
   const isDesktop = useBreakpoint('isDesktop')
   const { confirm } = useConfirm()
   const navigate = useNavigate()
   const location = useLocation()
+  // Every section of the form stays mounted and only hides, so switching
+  // keeps the draft. A link may name the tab to open on, as a summary
+  // email's "Email settings" does.
+  const [tab, setTab] = useState<SettingsTab>(
+    () =>
+      routes.settings.read(new URLSearchParams(location.search)).tab ??
+      'details',
+  )
 
   const reducedMotion = useReducedMotion()
   const reveal = reducedMotion ? REVEAL_STILL : REVEAL
@@ -368,6 +375,16 @@ export const ProfileEdit = ({ variant = 'edit' }: Props) => {
                 <ConnectedWalletCard />
                 <LocalWalletCard />
               </Panel>
+              <Panel
+                id="profile-edit-panel-emails"
+                role="tabpanel"
+                aria-labelledby="profile-edit-tab-emails"
+                hidden={tab !== 'emails'}
+              >
+                {/* Read when the tab is opened, and again each time: it
+                    holds no draft to keep. */}
+                {tab === 'emails' && <SummaryEmailSettings />}
+              </Panel>
             </Main>
             {/* Beside the form where there is room for both, under it
                 elsewhere. */}
@@ -436,7 +453,7 @@ const Tabs = styled(ToolbarShell)`
   justify-self: start;
   max-width: 100%;
 
-  /* A phone gives each tab a third of the width; labels wrap to fit. */
+  /* A phone gives the tabs equal shares of the width; labels wrap to fit. */
   ${(p) => p.theme.breakpoints.down('md')} {
     justify-self: stretch;
     grid-auto-columns: minmax(0, 1fr);

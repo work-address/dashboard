@@ -1,0 +1,55 @@
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
+import { describe, expect, it } from 'vitest'
+
+import { toSummaryTestFailure } from './summary-email.queries'
+
+/** A refusal as the API answers it. */
+const refusal = (status: number, data: unknown = {}) =>
+  new AxiosError('Request failed', String(status), undefined, undefined, {
+    status,
+    data,
+    statusText: '',
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+  } as AxiosResponse)
+
+describe('why a test email did not go', () => {
+  it('reads a second one inside the minute as too soon', () => {
+    expect(
+      toSummaryTestFailure(
+        refusal(429, { name: 'HttpError', message: 'RATE_LIMITED' }),
+      ),
+    ).toEqual({ kind: 'too-soon' })
+  })
+
+  it('reads an account no summary can go to as blocked', () => {
+    expect(
+      toSummaryTestFailure(
+        refusal(409, {
+          name: 'SummaryEmailUnavailableException',
+          reason: 'no-project',
+        }),
+      ),
+    ).toEqual({ kind: 'blocked' })
+  })
+
+  it('keeps the mail server’s code for a refusal', () => {
+    expect(
+      toSummaryTestFailure(
+        refusal(502, { name: 'MailFailedException', reason: 'EAUTH' }),
+      ),
+    ).toEqual({ kind: 'refused', reason: 'EAUTH' })
+    // A gateway's own 502 carries no code of ours.
+    expect(toSummaryTestFailure(refusal(502, '<html>'))).toEqual({
+      kind: 'failed',
+    })
+  })
+
+  it('reads anything else as not sent', () => {
+    expect(toSummaryTestFailure(refusal(500))).toEqual({ kind: 'failed' })
+    expect(toSummaryTestFailure(new Error('Network Error'))).toEqual({
+      kind: 'failed',
+    })
+    expect(toSummaryTestFailure(null)).toEqual({ kind: 'failed' })
+  })
+})
