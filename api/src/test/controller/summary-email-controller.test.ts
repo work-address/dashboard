@@ -1,0 +1,388 @@
+import { suite, test, timeout } from '@testdeck/mocha'
+import axios from 'axios'
+import { expect } from 'chai'
+
+import { getDataSource } from '@/connector/data-source'
+import { Project } from '@/entity/project'
+import { User } from '@/entity/user'
+import { IMailSettings } from '@/model/config'
+import { EProjectState } from '@/model/project'
+import { runPromise } from '@/service/effect-bridge'
+import { SummaryTestLimit } from '@/service/summary-test-limit'
+import { UserManager } from '@/service/user-manager'
+import { BaseControllerTest } from '@/test/controller/base-controller.test'
+import { MailOutbox } from '@/test/fixture/mail-outbox'
+
+const DAY = 86400000
+const HOUR = 3600000
+
+/** `YYYY-MM-DD` of the day before now, on a clock this far ahead of UTC. */
+const yesterday = (hoursAhead = 0) =>
+  new Date(Date.now() + hoursAhead * HOUR - DAY).toISOString().slice(0, 10)
+
+/**
+ * Summary emails over HTTP (docs/summary-emails.md, "The dashboard"): what
+ * the Settings tab is told, and the test email its button sends.
+ */
+@suite()
+export class SummaryEmailControllerTest extends BaseControllerTest {
+  private outbox: MailOutbox
+  private savedMail: IMailSettings | null
+
+  constructor() {
+    super()
+    this.outbox = this.container.get('MailTransport')
+    this.savedMail = this.parameters.mail
+  }
+
+  async before() {
+    await super.before()
+    this.outbox.clear()
+  }
+
+  async after() {
+    this.parameters.mail = this.savedMail
+    await super.after()
+  }
+
+  private client(user?: User) {
+    return axios.create({
+      baseURL: `${this.url}/api`,
+      headers: user
+        ? { Authorization: this.authenticator.getTokens(user).accessToken }
+        : {},
+      validateStatus: () => true,
+    })
+  }
+
+  /** A Google account: its address is an email Google has verified. */
+  private async googleAccount(name = 'Olga Owner'): Promise<User> {
+    const user = await this.userFixture.createGoogleUser()
+
+    user.name = name
+
+    return runPromise(
+      this.container.get<UserManager>('UserManager').saveSingle(user),
+    )
+  }
+
+  private async project(owner: User, title: string): Promise<Project> {
+    const project = await this.projectFixture.createPersonal(owner, 60)
+
+    project.title = title
+    project.user = owner
+
+    return getDataSource().getRepository(Project).save(project)
+  }
+
+  private sendTest(user: User, body: object = {}) {
+    return this.client(user).post('/summary-emails/test', {
+      timeZone: 'UTC',
+      language: 'en',
+      ...body,
+    })
+  }
+
+  @test()
+  @timeout(10000)
+  async theButtonSendsYesterdaysDailyToTheOwnerAtOnce() {
+    const owner = await this.googleAccount()
+    const project = await this.project(owner, 'Website redesign')
+    const noon = Date.parse(`${yesterday()}T12:00:00Z`)
+
+    await this.timeFixture.create(
+      project,
+      new Date(noon),
+      new Date(noon + HOUR),
+      owner,
+    )
+
+    const sent = await this.sendTest(owner)
+
+    expect(sent.status).to.equal(204)
+    expect(this.outbox.sent).to.have.length(1)
+
+    const [mail] = this.outbox.sent
+
+    expect(mail.to).to.equal(owner.address)
+    expect(mail.subject).to.match(/^Daily summary: \w+, \w+ \d+$/)
+    expect(mail.raw).to.include('From: Work Address <summary@example.com>')
+    expect(mail.raw).to.include('Reply-To: hi@example.com')
+    expect(mail.text).to.include(
+      [
+        'People  1 hr',
+        'Agents  0 min',
+        '',
+        'Website redesign  1 hr',
+        '  Olga Owner  1 hr',
+        '',
+        'Open the Dashboard',
+        `https://app.example.com/?from=${yesterday()}&to=${yesterday()}&projects=${project.id}`,
+      ].join('\n'),
+    )
+    expect(mail.html).to.include('Website redesign')
+    expect(mail.html).to.include(
+      `href="https://app.example.com/?from=${yesterday()}&amp;to=${yesterday()}&amp;projects=${project.id}"`,
+    )
+  }
+
+  /** A wallet account: its address is a wallet, and its profile email is unproven. */
+  private async walletAccount(email: string | null): Promise<User> {
+    const user = await this.userFixture.createUser()
+
+    user.email = email
+
+    return runPromise(
+      this.container.get<UserManager>('UserManager').saveSingle(user),
+    )
+  }
+
+  private async state(user: User) {
+    const { status, data } = await this.client(user).get('/summary-emails')
+
+    expect(status).to.equal(200)
+
+    return data
+  }
+
+  @test()
+  @timeout(10000)
+  async theTabIsToldWhereSummariesGoAndWhatStandsInTheWay() {
+    const owner = await this.googleAccount()
+    const newcomer = await this.googleAccount()
+    const withEmail = await this.walletAccount('ana@example.com')
+    const withoutEmail = await this.walletAccount(null)
+    const projects = getDataSource().getRepository(Project)
+    const project = await this.project(owner, 'Website redesign')
+
+    await this.project(withEmail, 'Mobile app')
+    await this.project(withoutEmail, 'Docs')
+
+    // A Google account's address is the email Google verified.
+    expect(await this.state(owner)).to.deep.equal({
+      email: owner.address,
+      blockedBy: null,
+    })
+    // Summaries cover projects you own.
+    expect(await this.state(newcomer)).to.deep.equal({
+      email: newcomer.address,
+      blockedBy: 'no-project',
+    })
+    // A wallet account's email is the profile's, once it is confirmed, which
+    // nothing can do yet.
+    expect(await this.state(withEmail)).to.deep.equal({
+      email: 'ana@example.com',
+      blockedBy: 'email-not-confirmed',
+    })
+    expect(await this.state(withoutEmail)).to.deep.equal({
+      email: null,
+      blockedBy: 'no-email',
+    })
+
+    // Someone on a project who does not own it owns none.
+    await projects.update(project.id, { workerAddresses: [newcomer.address] })
+    expect(await this.state(newcomer)).to.include({ blockedBy: 'no-project' })
+
+    // An account whose projects are all closed still owns projects; one
+    // whose project is deleted does not.
+    await projects.update(project.id, { state: EProjectState.INACTIVE })
+    expect(await this.state(owner)).to.include({ blockedBy: null })
+    await projects.softDelete({ id: project.id })
+    expect(await this.state(owner)).to.include({ blockedBy: 'no-project' })
+
+    // A server with no mail set up sends nobody anything, whoever asks.
+    this.parameters.mail = null
+    for (const account of [owner, newcomer, withEmail, withoutEmail]) {
+      expect(await this.state(account)).to.include({
+        blockedBy: 'mail-not-set-up',
+      })
+    }
+
+    expect((await this.client().get('/summary-emails')).status).to.equal(401)
+  }
+
+  @test()
+  @timeout(10000)
+  async noTestGoesWhereNoSummaryCould() {
+    const newcomer = await this.googleAccount()
+    const withEmail = await this.walletAccount('ana@example.com')
+    const withoutEmail = await this.walletAccount(null)
+
+    await this.project(withEmail, 'Mobile app')
+    await this.project(withoutEmail, 'Docs')
+
+    const refused = async (user: User) => {
+      const { status, data } = await this.sendTest(user)
+
+      expect(status).to.equal(409)
+      expect(data.name).to.equal('SummaryEmailUnavailableException')
+
+      return data.reason
+    }
+
+    expect(await refused(newcomer)).to.equal('no-project')
+    expect(await refused(withEmail)).to.equal('email-not-confirmed')
+    expect(await refused(withoutEmail)).to.equal('no-email')
+
+    this.parameters.mail = null
+    expect(await refused(newcomer)).to.equal('mail-not-set-up')
+    this.parameters.mail = this.savedMail
+
+    expect(this.outbox.sent).to.have.length(0)
+
+    // A refusal is not the one test a minute: once a summary can go to the
+    // account, the next press sends it.
+    await this.project(newcomer, 'Website redesign')
+    expect((await this.sendTest(newcomer)).status).to.equal(204)
+    expect(this.outbox.sent).to.have.length(1)
+    expect(this.outbox.sent[0].text).to.include(
+      'No time was tracked on your projects that day.',
+    )
+  }
+
+  @test()
+  @timeout(10000)
+  async theButtonSendsAtMostOneTestAMinute() {
+    const owner = await this.googleAccount()
+    const other = await this.googleAccount()
+
+    await this.project(owner, 'Website redesign')
+    await this.project(other, 'Mobile app')
+
+    expect((await this.sendTest(owner)).status).to.equal(204)
+
+    const again = await this.sendTest(owner)
+
+    expect(again.status).to.equal(429)
+    expect(Number(again.headers['retry-after'])).to.be.within(1, 60)
+    // Each account has its own minute.
+    expect((await this.sendTest(other)).status).to.equal(204)
+    expect(this.outbox.sent.map((mail) => mail.to)).to.deep.equal([
+      owner.address,
+      other.address,
+    ])
+  }
+
+  @test()
+  @timeout(10000)
+  async theTestIsInTheDashboardsLanguageOnTheOwnersCalendar() {
+    const owner = await this.googleAccount()
+    const project = await this.project(owner, 'Website redesign')
+    // Kiritimati is fourteen hours ahead of UTC all year: half an hour ago
+    // there is on its today, and a day before that on its yesterday.
+    const recent = Date.now() - HOUR / 2
+
+    await this.timeFixture.create(
+      project,
+      new Date(recent - DAY),
+      new Date(recent - DAY + 10 * 60000),
+      owner,
+    )
+    await this.timeFixture.create(
+      project,
+      new Date(recent),
+      new Date(recent + 10 * 60000),
+      owner,
+    )
+
+    const sent = await this.sendTest(owner, {
+      timeZone: 'Pacific/Kiritimati',
+      language: 'ru',
+    })
+
+    expect(sent.status).to.equal(204)
+
+    const [mail] = this.outbox.sent
+
+    expect(mail.subject).to.match(/^Ежедневная сводка: /)
+    expect(mail.text).to.include('Люди  10 мин')
+    expect(mail.text).to.include(
+      `/?from=${yesterday(14)}&to=${yesterday(14)}&projects=${project.id}`,
+    )
+    expect(mail.text).to.include('по времени Pacific/Kiritimati.')
+    expect(mail.html).to.include('<html lang="ru">')
+  }
+
+  @test()
+  @timeout(10000)
+  async aRequestThatCannotBeMeantIsRefused() {
+    const owner = await this.googleAccount()
+
+    await this.project(owner, 'Website redesign')
+
+    for (const body of [
+      { timeZone: 'Atlantis/Nowhere' },
+      { timeZone: '' },
+      { timeZone: 42 },
+      { language: 'fr' },
+      { language: null },
+      { to: 'someone-else@example.com' },
+    ]) {
+      const { status } = await this.sendTest(owner, body)
+
+      expect(status, JSON.stringify(body)).to.equal(400)
+    }
+
+    expect(
+      (
+        await this.client().post('/summary-emails/test', {
+          timeZone: 'UTC',
+          language: 'en',
+        })
+      ).status,
+    ).to.equal(401)
+    expect(this.outbox.sent).to.have.length(0)
+    // None of them was the minute's one test.
+    expect((await this.sendTest(owner)).status).to.equal(204)
+  }
+
+  @test()
+  @timeout(10000)
+  async aMailServerThatRefusesIsReportedToWhoeverPressed() {
+    const owner = await this.googleAccount()
+
+    await this.project(owner, 'Website redesign')
+    this.outbox.refuseNext(
+      Object.assign(new Error(`535 Invalid login for ${owner.address}`), {
+        code: 'EAUTH',
+        responseCode: 535,
+        command: 'AUTH PLAIN',
+      }),
+    )
+
+    const { status, data } = await this.sendTest(owner)
+
+    expect(status).to.equal(502)
+    expect(data).to.deep.equal({
+      name: 'MailFailedException',
+      message: 'The mail server did not accept the email',
+      reason: 'EAUTH',
+    })
+    expect(this.outbox.sent).to.have.length(0)
+  }
+
+  @test()
+  anAccountsMinuteComesBack() {
+    const limit = new SummaryTestLimit()
+    const sends = (account: string, at: number) => {
+      try {
+        limit.take(account, at)
+      } catch (error) {
+        return (error as { httpCode?: number }).httpCode
+      }
+
+      return 204
+    }
+
+    expect(sends('ana', 0)).to.equal(204)
+    expect(sends('ana', 1)).to.equal(429)
+    expect(limit.retryAfterSeconds('ana', 1)).to.equal(60)
+    expect(sends('ana', 59_999)).to.equal(429)
+    expect(limit.retryAfterSeconds('ana', 59_001)).to.equal(1)
+    // A press that was refused does not start the minute again.
+    expect(sends('ana', 60_000)).to.equal(204)
+    expect(sends('ana', 60_001)).to.equal(429)
+    expect(sends('ben', 60_001)).to.equal(204)
+    expect(limit.retryAfterSeconds('nobody', 0)).to.equal(0)
+  }
+}

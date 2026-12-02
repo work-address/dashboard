@@ -11,7 +11,9 @@ import { StatisticsRepository } from '@/repository/statistics-repository'
 import { SharedReportRepository } from '@/repository/shared-report-repository'
 import { SharedReportLimit } from '@/service/shared-report-limit'
 import { SharedReportManager } from '@/service/shared-report-manager'
+import { SummaryEmailManager } from '@/service/summary-email-manager'
 import { SummaryFigures } from '@/service/summary-figures'
+import { SummaryTestLimit } from '@/service/summary-test-limit'
 
 import { IConfigParameters } from '@/model/config'
 
@@ -108,6 +110,14 @@ export class AppContainer {
       .to(UserSettingsManager)
 
     container.bind<SummaryFigures>('SummaryFigures').to(SummaryFigures)
+    container
+      .bind<SummaryEmailManager>('SummaryEmailManager')
+      .to(SummaryEmailManager)
+    // One minute per account for the whole process, not one per request.
+    container
+      .bind<SummaryTestLimit>('SummaryTestLimit')
+      .to(SummaryTestLimit)
+      .inSingletonScope()
 
     container.bind<AgentRepository>('AgentRepository').to(AgentRepository)
     container.bind<TeamRepository>('TeamRepository').to(TeamRepository)

@@ -1,0 +1,99 @@
+import { inject, injectable } from 'inversify'
+import { BadRequestError } from 'routing-controllers'
+
+import { User } from '@/entity/user'
+import SummaryEmailUnavailableException from '@/exception/summary-email-unavailable-exception'
+import { IConfigParameters } from '@/model/config'
+import { SummaryTestDto } from '@/model/dto/summary-email'
+import { ISummaryEmailState } from '@/model/summary-email'
+import { ProjectRepository } from '@/repository/project-repository'
+import { AccountAddress } from '@/service/account-address'
+import { runPromise } from '@/service/effect-bridge'
+import { Mailer } from '@/service/mailer'
+import { SummaryEmail } from '@/service/summary-email'
+import { SummaryFigures } from '@/service/summary-figures'
+import { SummaryPeriod } from '@/service/summary-period'
+import { SummaryTestLimit } from '@/service/summary-test-limit'
+
+/**
+ * Summary emails (docs/summary-emails.md): an owner's tracked time on the
+ * projects they own, sent to them by email. `SummaryFigures` reads the
+ * figures, `SummaryEmail` words them and `Mailer` sends them; who may get
+ * one, and when, is decided here.
+ */
+@injectable()
+export class SummaryEmailManager {
+  @inject('Mailer') protected mailer: Mailer
+  @inject('ProjectRepository') protected projects: ProjectRepository
+  @inject('SummaryFigures') protected figures: SummaryFigures
+  @inject('SummaryTestLimit') protected limit: SummaryTestLimit
+  @inject('parameters') protected parameters: IConfigParameters
+
+  /** Seconds until this account may send itself another test. */
+  public testRetryAfterSeconds(user: User): number {
+    return this.limit.retryAfterSeconds(user.id)
+  }
+
+  /**
+   * Where an account's summaries go, and what stands in the way of sending
+   * one. The address is proven: a Google account's is its sign-in email,
+   * which Google verified; a wallet account's is its profile email, which
+   * nothing confirms yet, so for now it gets no summary.
+   */
+  public async state(user: User): Promise<ISummaryEmailState> {
+    const email = user.contactEmail
+
+    if (!this.mailer.isSetUp()) return { email, blockedBy: 'mail-not-set-up' }
+
+    const owned = await runPromise(this.projects.findOwnedIds(user))
+
+    if (!owned.length) return { email, blockedBy: 'no-project' }
+    if (!email) return { email, blockedBy: 'no-email' }
+    if (!AccountAddress.isEmail(user.address ?? '')) {
+      return { email, blockedBy: 'email-not-confirmed' }
+    }
+
+    return { email, blockedBy: null }
+  }
+
+  /**
+   * Sends yesterday's daily summary to the account at once, even when the
+   * day is empty: the one case where an empty summary is sent. It shows an
+   * owner what a summary is, and whoever runs the server that its mail
+   * settings work.
+   */
+  public async sendTest(
+    user: User,
+    request: SummaryTestDto,
+    now = new Date(),
+  ): Promise<void> {
+    if (!SummaryPeriod.isTimeZone(request.timeZone)) {
+      throw new BadRequestError('Invalid timezone')
+    }
+
+    const { email, blockedBy } = await this.state(user)
+
+    if (blockedBy || !email) {
+      throw new SummaryEmailUnavailableException(blockedBy ?? 'no-email')
+    }
+
+    // After the refusals above, so a press that could send nothing is not
+    // the account's one test for the minute.
+    this.limit.take(user.id, now.getTime())
+
+    const period = SummaryPeriod.yesterday(now, request.timeZone)
+    const figures = await this.figures.read(user, period)
+
+    await this.mailer.send({
+      kind: 'summary-test',
+      to: email,
+      ...SummaryEmail.daily({
+        figures,
+        period,
+        language: request.language,
+        readAt: now,
+        publicUrl: this.parameters.mail?.publicUrl ?? '',
+      }),
+    })
+  }
+}

@@ -65,3 +65,34 @@ export interface ISummaryEmailContent {
   text: string
   html: string
 }
+
+/**
+ * Why no summary can go to an account for now, in the order they are told:
+ * the server's own reason first, then the account's.
+ *
+ * - `mail-not-set-up`: the server has no mail settings.
+ * - `no-project`: the account owns no project; closed ones count, deleted
+ *   ones do not.
+ * - `no-email`: a wallet account with no email on its profile.
+ * - `email-not-confirmed`: a wallet account whose profile email is not proven
+ *   its own.
+ */
+export const SUMMARY_EMAIL_BLOCKS = [
+  'mail-not-set-up',
+  'no-project',
+  'no-email',
+  'email-not-confirmed',
+] as const
+
+export type SummaryEmailBlock = (typeof SUMMARY_EMAIL_BLOCKS)[number]
+
+/** What the Settings tab shows of summary emails for an account. */
+export interface ISummaryEmailState {
+  /**
+   * Where the account's summaries go: a Google account's address, or a
+   * wallet account's profile email. Null where it has none.
+   */
+  email: string | null
+  /** Null when a summary can be sent to the account. */
+  blockedBy: SummaryEmailBlock | null
+}

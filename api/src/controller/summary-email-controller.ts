@@ -1,0 +1,78 @@
+import express from 'express'
+import {
+  Authorized,
+  Body,
+  Get,
+  HttpCode,
+  JsonController,
+  OnUndefined,
+  Post,
+  Res,
+} from 'routing-controllers'
+
+import { App } from '@/app/app'
+import { CurrentUser } from '@/decorator/current-user'
+import { OpenAPIExtended } from '@/decorator/openapi/openapi-extended'
+import { User } from '@/entity/user'
+import { SummaryEmailStateDto, SummaryTestDto } from '@/model/dto/summary-email'
+import { EUserRole } from '@/model/user'
+import { SummaryEmailManager } from '@/service/summary-email-manager'
+
+const strict = { validate: { whitelist: true, forbidNonWhitelisted: true } }
+/**
+ * Said outright for the route at the controller's own path: the spec marks
+ * `@Authorized` routes by their path, and that one has none of its own.
+ */
+const bearer = { security: [{ bearerAuth: [] }] }
+
+/** Summary emails: an owner's tracked time on their projects, by email. */
+@JsonController('/summary-emails')
+export class SummaryEmailController {
+  private summaries = App.container.get<SummaryEmailManager>(
+    'SummaryEmailManager',
+  )
+
+  @Authorized([EUserRole.ROLE_USER])
+  @Get()
+  @OpenAPIExtended({
+    summary:
+      "Where the caller's summary emails go, and what stands in the way of sending one",
+    operation: bearer,
+    response: { schema: SummaryEmailStateDto },
+  })
+  state(@CurrentUser() user: User): Promise<SummaryEmailStateDto> {
+    return this.summaries.state(user)
+  }
+
+  @Authorized([EUserRole.ROLE_USER])
+  @Post('/test')
+  @HttpCode(204)
+  @OnUndefined(204)
+  @OpenAPIExtended({
+    summary:
+      "Send yesterday's daily summary to the caller at once, even when the day is empty",
+    body: { schema: SummaryTestDto },
+    response: {
+      schema: {},
+      options: { emptyBody: true, statusCode: 204 },
+    },
+  })
+  async sendTest(
+    @CurrentUser() user: User,
+    @Body(strict) request: SummaryTestDto,
+    @Res() response: express.Response,
+  ): Promise<void> {
+    try {
+      await this.summaries.sendTest(user, request)
+    } catch (error) {
+      if ((error as { httpCode?: number }).httpCode === 429) {
+        response.setHeader(
+          'Retry-After',
+          this.summaries.testRetryAfterSeconds(user),
+        )
+      }
+
+      throw error
+    }
+  }
+}

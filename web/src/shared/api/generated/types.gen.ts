@@ -264,6 +264,16 @@ export type SharedReportCreateDto = {
     showAmounts?: boolean;
 };
 
+export type SummaryEmailStateDto = {
+    email?: string | null;
+    blockedBy?: 'mail-not-set-up' | 'no-project' | 'no-email' | 'email-not-confirmed' | null;
+};
+
+export type SummaryTestDto = {
+    timeZone: string;
+    language: 'en' | 'es' | 'ja' | 'ru' | 'zh';
+};
+
 export type AuthForgotPasswordDto = {
     emailOrPhone: string;
 };
@@ -1337,6 +1347,32 @@ export type ReportControllerInvoiceResponses = {
      */
     200: unknown;
 };
+
+export type SummaryEmailControllerStateData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/summary-emails';
+};
+
+export type SummaryEmailControllerStateResponses = {
+    200: SummaryEmailStateDto;
+};
+
+export type SummaryEmailControllerStateResponse = SummaryEmailControllerStateResponses[keyof SummaryEmailControllerStateResponses];
+
+export type SummaryEmailControllerSendTestData = {
+    body: SummaryTestDto;
+    path?: never;
+    query?: never;
+    url: '/api/summary-emails/test';
+};
+
+export type SummaryEmailControllerSendTestResponses = {
+    204: void;
+};
+
+export type SummaryEmailControllerSendTestResponse = SummaryEmailControllerSendTestResponses[keyof SummaryEmailControllerSendTestResponses];
 
 export type HelpControllerSwaggerData = {
     body?: never;

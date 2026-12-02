@@ -3,6 +3,7 @@ import { AgentController } from '@/controller/agent-controller'
 import { TeamController } from '@/controller/team-controller'
 import { StatisticsController } from '@/controller/statistics-controller'
 import { ReportController } from '@/controller/report-controller'
+import { SummaryEmailController } from '@/controller/summary-email-controller'
 import * as http from 'http'
 import * as Sentry from '@sentry/node'
 import express from 'express'
@@ -163,6 +164,7 @@ export class App {
         TeamController,
         StatisticsController,
         ReportController,
+        SummaryEmailController,
         ProjectController,
         AuthController,
         AuthTimeTrackerController,

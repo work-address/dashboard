@@ -1209,6 +1209,49 @@
           "timeZone"
         ]
       },
+      "SummaryEmailStateDto": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "blockedBy": {
+            "type": "string",
+            "enum": [
+              "mail-not-set-up",
+              "no-project",
+              "no-email",
+              "email-not-confirmed",
+              null
+            ],
+            "nullable": true
+          }
+        },
+        "type": "object"
+      },
+      "SummaryTestDto": {
+        "properties": {
+          "timeZone": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "es",
+              "ja",
+              "ru",
+              "zh"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "timeZone",
+          "language"
+        ]
+      },
       "AuthForgotPasswordDto": {
         "properties": {
           "emailOrPhone": {
@@ -3862,6 +3905,62 @@
         "summary": "Invoice the period of a report of the caller's own time on one project; answers the invoice's id, the same one however often it is asked",
         "tags": [
           "Report"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/summary-emails": {
+      "get": {
+        "operationId": "SummaryEmailController.state",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryEmailStateDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Where the caller's summary emails go, and what stands in the way of sending one",
+        "tags": [
+          "Summary Email"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/summary-emails/test": {
+      "post": {
+        "operationId": "SummaryEmailController.sendTest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SummaryTestDto"
+              }
+            }
+          },
+          "description": "",
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Send yesterday's daily summary to the caller at once, even when the day is empty",
+        "tags": [
+          "Summary Email"
         ],
         "security": [
           {
