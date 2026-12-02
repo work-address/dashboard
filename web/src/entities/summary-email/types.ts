@@ -14,12 +14,47 @@ export type SummaryEmailBlock =
   | 'no-email'
   | 'email-not-confirmed'
 
+/** The kinds of summary an owner can tick. Weekly and monthly are to come. */
+export const SUMMARY_KINDS = ['daily'] as const
+
+export type SummaryKind = (typeof SUMMARY_KINDS)[number]
+
+/** One kind of summary on the tab: its tick, and what was last sent. */
+export type SummaryKindState = {
+  kind: SummaryKind
+  ticked: boolean
+  /** When the last one was sent, as an ISO instant. */
+  lastSentAt: string | null
+  /**
+   * What became of the latest period a summary was due for: it was sent,
+   * nothing was tracked so none was, or it could not be delivered. The days
+   * are the owner's, `yyyy-MM-dd`, both included.
+   */
+  latest: {
+    firstDay: string
+    lastDay: string
+    outcome: 'sent' | 'nothing' | 'missed'
+  } | null
+}
+
 /** What the Settings tab is told about summary emails for the account. */
 export type SummaryEmailState = {
   /** Where its summaries go; null where the account has no email. */
   email: string | null
   /** Null when a summary can be sent. */
   blockedBy: SummaryEmailBlock | null
+  /** Null until the tab is first saved. */
+  timeZone: string | null
+  kinds: SummaryKindState[]
+}
+
+/** What the tab saves. */
+export type SummarySettings = {
+  /** The kinds that are ticked. */
+  kinds: SummaryKind[]
+  timeZone: string
+  /** The language the dashboard is showing: summaries are written in it. */
+  language: SummaryLanguage
 }
 
 /** What "Send a test email" asks for. */
@@ -30,12 +65,13 @@ export type SummaryTestRequest = {
 }
 
 /**
- * How "Send a test email" did not go: one was sent in the last minute, no
- * summary can go to the account, the mail server refused it (`reason` is the
+ * How "Send a test email" did not go: one was tried in the last minute, five
+ * were sent in the last 24 hours, no summary can go to the account, the mail server refused it (`reason` is the
  * server's code for why, such as `EAUTH`), or anything else.
  */
 export type SummaryTestFailure =
   | { kind: 'too-soon' }
+  | { kind: 'capped' }
   | { kind: 'blocked' }
   | { kind: 'refused'; reason: string }
   | { kind: 'failed' }

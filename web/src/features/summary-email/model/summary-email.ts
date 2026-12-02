@@ -1,6 +1,10 @@
+import { zonedParts } from '@work-address/statistics-core'
+
 import {
   SUMMARY_LANGUAGES,
   type SummaryEmailState,
+  type SummaryKind,
+  type SummaryKindState,
   type SummaryLanguage,
   type SummaryTestFailure,
   type SummaryTestRequest,
@@ -22,21 +26,165 @@ const BLOCK_KEYS = {
 const isSummaryLanguage = (value: string): value is SummaryLanguage =>
   (SUMMARY_LANGUAGES as readonly string[]).includes(value)
 
+/** The dashboard's language as one a summary can be written in. */
+export const toSummaryLanguage = (shownLanguage: string): SummaryLanguage => {
+  const language = shownLanguage.toLowerCase().split('-')[0]
+
+  return isSummaryLanguage(language) ? language : 'en'
+}
+
 /**
  * What "Send a test email" asks for: the test in the language the dashboard
- * is showing, about yesterday on the browser's calendar. The tab keeps
- * neither yet.
+ * is showing, about yesterday in the time zone the field shows.
  */
 export const getSummaryTestRequest = (
   shownLanguage: string,
-  browserTimeZone?: string,
-): SummaryTestRequest => {
-  const language = shownLanguage.toLowerCase().split('-')[0]
+  timeZone?: string,
+): SummaryTestRequest => ({
+  language: toSummaryLanguage(shownLanguage),
+  timeZone: timeZone || 'UTC',
+})
 
-  return {
-    language: isSummaryLanguage(language) ? language : 'en',
-    timeZone: browserTimeZone || 'UTC',
+/** What the owner has changed on the tab and not yet saved. */
+export type SummaryEdits = {
+  kinds?: SummaryKind[]
+  timeZone?: string
+}
+
+/** What the tab's fields show, and what "Save changes" would save. */
+export type SummaryForm = {
+  /** The kinds that are ticked. */
+  kinds: SummaryKind[]
+  timeZone: string
+}
+
+/**
+ * The tab's fields: what is stored, with the owner's unsaved changes over
+ * it. Until a time zone is saved the field shows the browser's, so an owner
+ * who never touches it still gets the right morning.
+ */
+export const getSummaryForm = (
+  state: SummaryEmailState,
+  edits: SummaryEdits,
+  browserTimeZone?: string,
+): SummaryForm => ({
+  kinds:
+    edits.kinds ??
+    state.kinds.filter(({ ticked }) => ticked).map(({ kind }) => kind),
+  timeZone: edits.timeZone ?? state.timeZone ?? (browserTimeZone || 'UTC'),
+})
+
+/** Whether the tab shows anything other than what is stored. */
+export const isSummaryFormDirty = (
+  state: SummaryEmailState,
+  edits: SummaryEdits,
+  browserTimeZone?: string,
+): boolean => {
+  const stored = getSummaryForm(state, {}, browserTimeZone)
+  const shown = getSummaryForm(state, edits, browserTimeZone)
+
+  return (
+    shown.timeZone !== stored.timeZone ||
+    [...shown.kinds].sort().join() !== [...stored.kinds].sort().join()
+  )
+}
+
+/** The ticked kinds with one of them ticked or unticked. */
+export const toggleSummaryKind = (
+  kinds: SummaryKind[],
+  kind: SummaryKind,
+  ticked: boolean,
+): SummaryKind[] => [
+  ...kinds.filter((other) => other !== kind),
+  ...(ticked ? [kind] : []),
+]
+
+/**
+ * Whether a kind's checkbox can be changed: a kind is ticked only where a
+ * summary can be sent, so a tick always means mail will come, and one that
+ * is ticked can always be unticked.
+ */
+export const canTickSummary = (
+  state: SummaryEmailState,
+  kind: SummaryKind,
+): boolean =>
+  state.blockedBy === null ||
+  state.kinds.some((other) => other.kind === kind && other.ticked)
+
+/** `UTC+5:30`, `UTC-3`, `UTC+0`: how far a zone's clock is from UTC at a moment. */
+const offsetLabel = (timeZone: string, at: Date): string => {
+  const { day, hour, minute } = zonedParts(at, timeZone)
+  const wall = Date.parse(`${day}T00:00:00Z`) + (hour * 60 + minute) * 60_000
+  const minutes = Math.round(
+    (wall - Math.floor(+at / 60_000) * 60_000) / 60_000,
+  )
+  const size = Math.abs(minutes)
+  const rest = size % 60
+
+  return [
+    'UTC',
+    minutes < 0 ? '-' : '+',
+    Math.floor(size / 60),
+    rest ? `:${String(rest).padStart(2, '0')}` : '',
+  ].join('')
+}
+
+/**
+ * The time zone field's list: standard names with the offset each has at
+ * the moment, by name. `chosen` zones are in it even where the browser's
+ * own list leaves them out, as it may `UTC`.
+ */
+export const getTimeZoneOptions = (
+  timeZones: readonly string[],
+  at: Date,
+  chosen: readonly string[] = [],
+): { value: string; label: string }[] =>
+  [...new Set([...timeZones, ...chosen])]
+    .sort((a, b) => a.localeCompare(b))
+    .map((timeZone) => ({
+      value: timeZone,
+      label: `${timeZone} (${offsetLabel(timeZone, at)})`,
+    }))
+
+/**
+ * The browser's zone, when it is another than the field's: the tab then says
+ * so and offers to use it. Nothing changes until the owner saves.
+ */
+export const getBrowserZoneHint = (
+  fieldTimeZone: string,
+  browserTimeZone?: string,
+): string | null =>
+  browserTimeZone && browserTimeZone !== fieldTimeZone ? browserTimeZone : null
+
+/** One thing a status line says: a summary sent, or a period without one. */
+export type SummaryStatus =
+  | { what: 'sent'; at: string }
+  | { what: 'nothing' | 'missed'; firstDay: string; lastDay: string }
+
+/**
+ * What a kind's status line says: what became of the latest period, and
+ * where that was no email, when the last one before it was sent.
+ */
+export const getSummaryStatus = ({
+  lastSentAt,
+  latest,
+}: SummaryKindState): SummaryStatus[] => {
+  const sent: SummaryStatus[] = lastSentAt
+    ? [{ what: 'sent', at: lastSentAt }]
+    : []
+
+  if (!latest || latest.outcome === 'sent') {
+    return sent
   }
+
+  return [
+    {
+      what: latest.outcome,
+      firstDay: latest.firstDay,
+      lastDay: latest.lastDay,
+    },
+    ...sent,
+  ]
 }
 
 /**
@@ -99,6 +247,9 @@ export const getSummaryTestFailed = (
   }
   if (failure.kind === 'too-soon') {
     return { type: 'error', messageKey: 'summaryEmails.test.tooSoon' }
+  }
+  if (failure.kind === 'capped') {
+    return { type: 'error', messageKey: 'summaryEmails.test.capped' }
   }
   if (failure.kind === 'refused') {
     // The mail server's refusal, by its code: whoever set the server up can

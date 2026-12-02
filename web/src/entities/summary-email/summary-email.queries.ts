@@ -3,11 +3,28 @@ import { AxiosError } from 'axios'
 
 import type {
   SummaryEmailState,
+  SummarySettings,
   SummaryTestFailure,
   SummaryTestRequest,
 } from './types'
+import type { SummaryEmailStateDto } from '@/shared/api/generated'
 
 import { baseApi, runApi, runApiData } from '@/shared'
+
+/** The API's answer with every field in place. */
+const toSummaryEmailState = (
+  state: SummaryEmailStateDto,
+): SummaryEmailState => ({
+  email: state.email ?? null,
+  blockedBy: state.blockedBy ?? null,
+  timeZone: state.timeZone ?? null,
+  kinds: state.kinds.map((kind) => ({
+    kind: kind.kind,
+    ticked: kind.ticked,
+    lastSentAt: kind.lastSentAt ?? null,
+    latest: kind.latest ?? null,
+  })),
+})
 
 /** Where the account's summaries go, and what stands in the way of one. */
 export const summaryEmailStateQuery = createQuery({
@@ -18,7 +35,7 @@ export const summaryEmailStateQuery = createQuery({
       'in-place',
     )
 
-    return { email: state.email ?? null, blockedBy: state.blockedBy ?? null }
+    return toSummaryEmailState(state)
   },
 })
 
@@ -30,7 +47,7 @@ export const toSummaryTestFailure = (error: unknown): SummaryTestFailure => {
   const reason = (response?.data as { reason?: unknown } | undefined)?.reason
 
   if (response?.status === 429) {
-    return { kind: 'too-soon' }
+    return reason === 'daily-cap' ? { kind: 'capped' } : { kind: 'too-soon' }
   }
   if (response?.status === 409) {
     return { kind: 'blocked' }
@@ -41,6 +58,18 @@ export const toSummaryTestFailure = (error: unknown): SummaryTestFailure => {
 
   return { kind: 'failed' }
 }
+
+/** Saves the tab; answers what it now shows. */
+export const saveSummaryEmailsMutation = createMutation({
+  handler: async (body: SummarySettings): Promise<SummaryEmailState> =>
+    toSummaryEmailState(
+      // The tab says in its own words that it was not saved.
+      await runApiData(
+        () => baseApi.summaryEmailControllerSave({ body }),
+        'in-place',
+      ),
+    ),
+})
 
 /**
  * Sends yesterday's daily summary to the account at once. It fails with a

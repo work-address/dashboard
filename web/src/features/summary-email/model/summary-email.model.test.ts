@@ -3,16 +3,22 @@ import { allSettled, fork } from 'effector'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  $summaryEdits,
   $summaryEmailState,
   $summaryEmailStateFailed,
+  summaryEditsDiscarded,
   SummaryEmailGate,
   summaryEmailStateRetried,
+  summaryKindToggled,
+  summarySaveRequested,
   summaryTestRequested,
+  summaryTimeZoneChanged,
 } from './summary-email.model'
 
-const { readState, sendTest, toast, mode } = vi.hoisted(() => ({
+const { readState, sendTest, save, toast, mode } = vi.hoisted(() => ({
   readState: vi.fn(),
   sendTest: vi.fn(),
+  save: vi.fn(),
   toast: vi.fn(),
   mode: { demo: false },
 }))
@@ -27,6 +33,7 @@ vi.mock('@/shared', async () => {
     baseApi: {
       summaryEmailControllerState: readState,
       summaryEmailControllerSendTest: sendTest,
+      summaryEmailControllerSave: save,
     },
     runApi,
     runApiData,
@@ -53,7 +60,12 @@ const refusal = (status: number, data: unknown = {}) =>
     { error: data },
   )
 
-const READY = { email: 'ana@example.com', blockedBy: null }
+const READY = {
+  email: 'ana@example.com',
+  blockedBy: null,
+  timeZone: null,
+  kinds: [{ kind: 'daily', ticked: false, lastSentAt: null, latest: null }],
+}
 
 /** A tab that is open and has read its state. */
 const openTab = async (state: object = READY) => {
@@ -68,12 +80,13 @@ const openTab = async (state: object = READY) => {
 const pressTest = (scope: ReturnType<typeof fork>) =>
   allSettled(summaryTestRequested, {
     scope,
-    params: { language: 'ru', timeZone: 'Asia/Tokyo' },
+    params: { language: 'ru', browserTimeZone: 'Asia/Tokyo' },
   })
 
 beforeEach(() => {
   readState.mockReset()
   sendTest.mockReset().mockResolvedValue({ data: undefined })
+  save.mockReset()
   toast.mockReset()
   mode.demo = false
 })
@@ -90,13 +103,13 @@ describe('the Email summaries tab', () => {
     expect(toast).not.toHaveBeenCalled()
 
     readState.mockResolvedValueOnce({
-      data: { email: 'ana@example.com', blockedBy: 'no-project' },
+      data: { ...READY, blockedBy: 'no-project' },
     })
     await allSettled(summaryEmailStateRetried, { scope })
 
     expect(scope.getState($summaryEmailStateFailed)).toBe(false)
     expect(scope.getState($summaryEmailState)).toEqual({
-      email: 'ana@example.com',
+      ...READY,
       blockedBy: 'no-project',
     })
   })
@@ -171,13 +184,13 @@ describe('the Email summaries tab', () => {
       }),
     )
     readState.mockResolvedValue({
-      data: { email: 'ana@example.com', blockedBy: 'no-project' },
+      data: { ...READY, blockedBy: 'no-project' },
     })
     await pressTest(scope)
 
     expect(toast).not.toHaveBeenCalled()
     expect(scope.getState($summaryEmailState)).toEqual({
-      email: 'ana@example.com',
+      ...READY,
       blockedBy: 'no-project',
     })
   })
@@ -191,6 +204,124 @@ describe('the Email summaries tab', () => {
     expect(toast).toHaveBeenCalledExactlyOnceWith({
       type: 'error',
       messageKey: 'summaryEmails.test.failed',
+    })
+  })
+
+  it('says so at five test emails in 24 hours', async () => {
+    const scope = await openTab()
+
+    sendTest.mockResolvedValue(
+      refusal(429, {
+        name: 'SummaryTestLimitedException',
+        reason: 'daily-cap',
+      }),
+    )
+    await pressTest(scope)
+
+    expect(toast).toHaveBeenCalledExactlyOnceWith({
+      type: 'error',
+      messageKey: 'summaryEmails.test.capped',
+    })
+  })
+})
+
+describe('saving the tab', () => {
+  const TICKED = {
+    ...READY,
+    timeZone: 'Asia/Tokyo',
+    kinds: [{ kind: 'daily', ticked: true, lastSentAt: null, latest: null }],
+  }
+
+  const saveTab = (scope: ReturnType<typeof fork>) =>
+    allSettled(summarySaveRequested, {
+      scope,
+      params: { language: 'ja', browserTimeZone: 'Asia/Tokyo' },
+    })
+
+  it('keeps what the owner changes until it is saved or dropped', async () => {
+    const scope = await openTab()
+
+    await allSettled(summaryKindToggled, {
+      scope,
+      params: { kind: 'daily', ticked: true },
+    })
+    await allSettled(summaryTimeZoneChanged, {
+      scope,
+      params: 'Europe/Lisbon',
+    })
+    expect(scope.getState($summaryEdits)).toEqual({
+      kinds: ['daily'],
+      timeZone: 'Europe/Lisbon',
+    })
+
+    await allSettled(summaryEditsDiscarded, { scope })
+    expect(scope.getState($summaryEdits)).toEqual({})
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('saves the ticks, the zone the field shows and the dashboard’s language', async () => {
+    const scope = await openTab()
+
+    save.mockResolvedValue({ data: TICKED })
+    await allSettled(summaryKindToggled, {
+      scope,
+      params: { kind: 'daily', ticked: true },
+    })
+    await saveTab(scope)
+
+    // The zone was never touched: the browser's goes with the first save.
+    expect(save).toHaveBeenCalledExactlyOnceWith({
+      body: { kinds: ['daily'], timeZone: 'Asia/Tokyo', language: 'ja' },
+    })
+    expect(scope.getState($summaryEmailState)).toEqual(TICKED)
+    expect(scope.getState($summaryEdits)).toEqual({})
+    expect(toast).toHaveBeenCalledExactlyOnceWith({
+      type: 'success',
+      messageKey: 'summaryEmails.saved',
+    })
+  })
+
+  it('keeps the changes and says so when the save fails', async () => {
+    const scope = await openTab()
+
+    save.mockResolvedValue(
+      refusal(409, {
+        name: 'SummaryEmailUnavailableException',
+        reason: 'no-project',
+      }),
+    )
+    readState.mockResolvedValue({ data: { ...READY, blockedBy: 'no-project' } })
+    await allSettled(summaryKindToggled, {
+      scope,
+      params: { kind: 'daily', ticked: true },
+    })
+    await saveTab(scope)
+
+    expect(toast).toHaveBeenCalledExactlyOnceWith({
+      type: 'error',
+      messageKey: 'summaryEmails.saveFailed',
+    })
+    expect(scope.getState($summaryEdits)).toEqual({ kinds: ['daily'] })
+    // What stopped it may be a reason the tab now has to show.
+    expect(scope.getState($summaryEmailState)).toMatchObject({
+      blockedBy: 'no-project',
+    })
+  })
+
+  it('sends the test about the zone the field shows', async () => {
+    const scope = await openTab()
+
+    await allSettled(summaryTimeZoneChanged, {
+      scope,
+      params: 'Europe/Lisbon',
+    })
+    await allSettled(summaryTestRequested, {
+      scope,
+      params: { language: 'en', browserTimeZone: 'Asia/Tokyo' },
+    })
+
+    expect(sendTest).toHaveBeenCalledWith({
+      body: { language: 'en', timeZone: 'Europe/Lisbon' },
     })
   })
 })

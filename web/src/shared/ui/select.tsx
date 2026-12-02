@@ -7,6 +7,7 @@ import { Popover } from '@radix-ui/themes'
 import {
   useId,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -20,6 +21,7 @@ import { useBreakpoint } from '../hooks'
 import { Button } from './button/ui/button'
 import { Drawer } from './dialogs/ui/drawer'
 import { Hint } from './hint'
+import { SearchInput } from './search'
 
 import type { InputProps } from './input'
 
@@ -45,6 +47,30 @@ type SelectProps = {
   icon?: ReactNode
   /** The trigger's text in place of the chosen labels, e.g. with its dates. */
   valueText?: string
+  /**
+   * A search box above the options, for a list too long to scroll through.
+   * Its text is this placeholder, and names the box to a screen reader.
+   */
+  searchPlaceholder?: string
+}
+
+/** The options whose label holds what was typed, whatever the letters' case. */
+export const filterSelectOptions = (
+  options: SelectOption[],
+  typed: string,
+): SelectOption[] => {
+  const wanted = typed.trim().toLowerCase().split(/\s+/).filter(Boolean)
+
+  if (wanted.length === 0) {
+    return options
+  }
+
+  return options.filter(({ label }) => {
+    // "new york" finds "America/New_York".
+    const text = label.toLowerCase().split('_').join(' ')
+
+    return wanted.every((word) => text.includes(word))
+  })
 }
 
 export const Select = ({
@@ -63,6 +89,7 @@ export const Select = ({
   menuMaxHeight,
   icon,
   valueText,
+  searchPlaceholder,
 }: SelectProps) => {
   const { t } = useTranslation()
   const isMobile = useBreakpoint('isMobile')
@@ -70,6 +97,10 @@ export const Select = ({
   const id = inputProps?.id ?? generatedId
   const listId = `${id}-options`
   const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const listRef = useRef<HTMLDivElement>(null)
+  const searchable = searchPlaceholder !== undefined
+  const shown = searchable ? filterSelectOptions(options, typed) : options
   const disabled = Boolean(inputProps?.disabled || inputProps?.readOnly)
   const ph = placeholder ?? t('ui.motionSelect.placeholder')
   const selectedKeys = useMemo(
@@ -94,12 +125,37 @@ export const Select = ({
   const changeOpen = (next: boolean) => {
     if (!next || !disabled) {
       setOpen(next)
+      setTyped('')
     }
   }
   const content = (
     <>
       {title && !isMobile ? <MenuTitle>{title}</MenuTitle> : null}
+      {searchable ? (
+        <SearchBox
+          onKeyDown={(event) => {
+            // Down from the box goes into the list, as from a combo box.
+            if (event.key === 'ArrowDown') {
+              event.preventDefault()
+              listRef.current
+                ?.querySelector<HTMLElement>('[role="option"]')
+                ?.focus()
+            }
+          }}
+        >
+          <SearchInput
+            value={typed}
+            onChange={setTyped}
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
+            aria-controls={listId}
+            // A phone would cover the list with its keyboard at once.
+            autoFocus={!isMobile}
+          />
+        </SearchBox>
+      ) : null}
       <MenuList
+        ref={listRef}
         id={listId}
         aria-label={title ?? label ?? ph}
         selectionMode={multi ? 'multiple' : 'single'}
@@ -107,7 +163,10 @@ export const Select = ({
         disallowEmptySelection={!multi}
         escapeKeyBehavior="none"
         selectedKeys={selectedKeys}
-        autoFocus="first"
+        autoFocus={searchable ? undefined : 'first'}
+        renderEmptyState={() => (
+          <NoMatches>{t('ui.motionSelect.noMatches')}</NoMatches>
+        )}
         style={
           {
             '--select-menu-height':
@@ -126,18 +185,18 @@ export const Select = ({
               : Array.from(keys, String)
           onChange(multi ? next : (next[0] ?? ''))
           if (!multi) {
-            setOpen(false)
+            changeOpen(false)
           }
         }}
       >
-        {options.map((o) => (
+        {shown.map((o) => (
           <MenuItem
             key={o.value}
             id={o.value}
             textValue={o.label}
             onPress={() => {
               if (!disabled && !multi) {
-                setOpen(false)
+                changeOpen(false)
               }
             }}
           >
@@ -341,6 +400,15 @@ const MenuTitle = styled.div`
   font-size: var(--ui-meta-size);
   line-height: var(--ui-meta-line-height);
   color: var(--ui-muted);
+`
+const SearchBox = styled.div`
+  padding: var(--ui-space-1) var(--ui-space-1) var(--ui-space-2);
+`
+const NoMatches = styled.div`
+  padding: var(--ui-space-2) var(--ui-space-3);
+  color: var(--ui-muted);
+  font-size: var(--ui-body-size);
+  line-height: var(--ui-body-line-height);
 `
 const MenuList = styled(ListBox)`
   display: grid;

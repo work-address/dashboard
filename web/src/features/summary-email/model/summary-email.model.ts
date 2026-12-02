@@ -1,36 +1,87 @@
-import { createEvent, sample } from 'effector'
+import { createEvent, createStore, sample } from 'effector'
 import { createGate } from 'effector-react'
 
 import {
+  getSummaryForm,
   getSummaryTestFailed,
   getSummaryTestRequest,
   getSummaryTestSent,
+  toggleSummaryKind,
+  toSummaryLanguage,
+  type SummaryEdits,
 } from './summary-email'
 
 import {
+  saveSummaryEmailsMutation,
   sendSummaryTestMutation,
   summaryEmailStateQuery,
+  type SummaryEmailState,
+  type SummaryKind,
   type SummaryTestFailure,
 } from '@/entities/summary-email'
 import { DEMO_MODE, showToastFx } from '@/shared'
 
-/** Open while the Email summaries tab is on screen. */
+/** Open while Settings, and so the Email summaries tab, is on screen. */
 export const SummaryEmailGate = createGate()
 
 export const summaryEmailStateRetried = createEvent()
 
-/**
- * "Send a test email", with the language the dashboard is showing and the
- * browser's time zone: the tab keeps neither yet.
- */
-export const summaryTestRequested = createEvent<{
-  language: string
-  timeZone: string | undefined
+export const summaryKindToggled = createEvent<{
+  kind: SummaryKind
+  ticked: boolean
 }>()
+export const summaryTimeZoneChanged = createEvent<string>()
+/** "Cancel": the tab goes back to what is stored. */
+export const summaryEditsDiscarded = createEvent()
 
-export const $summaryEmailState = summaryEmailStateQuery.$data
+/** What the dashboard is showing when the owner presses a button. */
+type Pressed = {
+  language: string
+  /** The browser's own time zone, which fills the field until one is saved. */
+  browserTimeZone?: string
+}
+
+/** "Save changes", for the tab's part of the page. */
+export const summarySaveRequested = createEvent<Pressed>()
+/** "Send a test email". */
+export const summaryTestRequested = createEvent<Pressed>()
+
+/**
+ * What the tab was last told: by its read, and by a save, which answers
+ * what it now shows.
+ */
+export const $summaryEmailState = createStore<SummaryEmailState | null>(null)
+  .on(summaryEmailStateQuery.finished.success, (_, { result }) => result)
+  .on(saveSummaryEmailsMutation.finished.success, (_, { result }) => result)
+  .reset(SummaryEmailGate.close)
+
 export const $summaryEmailStateFailed = summaryEmailStateQuery.$failed
 export const $summaryTestPending = sendSummaryTestMutation.$pending
+export const $summarySaving = saveSummaryEmailsMutation.$pending
+
+/** What the owner has changed and not yet saved. */
+export const $summaryEdits = createStore<SummaryEdits>({})
+  .on(summaryTimeZoneChanged, (edits, timeZone) => ({ ...edits, timeZone }))
+  .reset(
+    summaryEditsDiscarded,
+    saveSummaryEmailsMutation.finished.success,
+    SummaryEmailGate.close,
+  )
+
+sample({
+  clock: summaryKindToggled,
+  source: { state: $summaryEmailState, edits: $summaryEdits },
+  filter: ({ state }) => state !== null,
+  fn: ({ state, edits }, { kind, ticked }) => ({
+    ...edits,
+    kinds: toggleSummaryKind(
+      getSummaryForm(state as SummaryEmailState, edits).kinds,
+      kind,
+      ticked,
+    ),
+  }),
+  target: $summaryEdits,
+})
 
 sample({
   clock: [SummaryEmailGate.open, summaryEmailStateRetried],
@@ -40,8 +91,41 @@ sample({
 sample({ clock: SummaryEmailGate.close, target: summaryEmailStateQuery.reset })
 
 sample({
+  clock: summarySaveRequested,
+  source: { state: $summaryEmailState, edits: $summaryEdits },
+  filter: ({ state }) => state !== null,
+  fn: ({ state, edits }, { language, browserTimeZone }) => ({
+    ...getSummaryForm(state as SummaryEmailState, edits, browserTimeZone),
+    language: toSummaryLanguage(language),
+  }),
+  target: saveSummaryEmailsMutation.start,
+})
+
+sample({
+  clock: saveSummaryEmailsMutation.finished.success,
+  fn: () => ({ type: 'success' as const, messageKey: 'summaryEmails.saved' }),
+  target: showToastFx,
+})
+
+sample({
+  clock: saveSummaryEmailsMutation.finished.failure,
+  fn: () => ({
+    type: 'error' as const,
+    messageKey: 'summaryEmails.saveFailed',
+  }),
+  target: showToastFx,
+})
+
+sample({
   clock: summaryTestRequested,
-  fn: ({ language, timeZone }) => getSummaryTestRequest(language, timeZone),
+  source: { state: $summaryEmailState, edits: $summaryEdits },
+  filter: ({ state }) => state !== null,
+  fn: ({ state, edits }, { language, browserTimeZone }) =>
+    getSummaryTestRequest(
+      language,
+      getSummaryForm(state as SummaryEmailState, edits, browserTimeZone)
+        .timeZone,
+    ),
   target: sendSummaryTestMutation.start,
 })
 
@@ -63,8 +147,8 @@ sample({
   target: showToastFx,
 })
 
-// Whatever stopped it may be a reason the tab now has to show.
+// Whatever stopped a test or a save may be a reason the tab now has to show.
 sample({
-  clock: summaryTestFailed,
+  clock: [summaryTestFailed, saveSummaryEmailsMutation.finished.failure],
   target: summaryEmailStateQuery.refresh,
 })

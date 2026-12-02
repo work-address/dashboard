@@ -38,7 +38,7 @@ export const SummaryEmailSettings = () => {
   const onSendTest = () =>
     sendTest({
       language: i18n.language,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      browserTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     })
 
   return (

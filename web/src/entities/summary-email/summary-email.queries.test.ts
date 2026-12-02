@@ -20,6 +20,25 @@ describe('why a test email did not go', () => {
         refusal(429, { name: 'HttpError', message: 'RATE_LIMITED' }),
       ),
     ).toEqual({ kind: 'too-soon' })
+    expect(
+      toSummaryTestFailure(
+        refusal(429, {
+          name: 'SummaryTestLimitedException',
+          reason: 'too-soon',
+        }),
+      ),
+    ).toEqual({ kind: 'too-soon' })
+  })
+
+  it('reads the sixth in 24 hours as capped', () => {
+    expect(
+      toSummaryTestFailure(
+        refusal(429, {
+          name: 'SummaryTestLimitedException',
+          reason: 'daily-cap',
+        }),
+      ),
+    ).toEqual({ kind: 'capped' })
   })
 
   it('reads an account no summary can go to as blocked', () => {
