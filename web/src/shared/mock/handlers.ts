@@ -61,6 +61,7 @@ import {
 import { demoDb, removeRows, saveRow } from './store'
 import {
   saveSummaryEmails,
+  sendSummaryConfirmation,
   sendSummaryTest,
   summaryEmailState,
   SummaryTestLimited,
@@ -112,6 +113,29 @@ const fail = (status: number, message: string) => {
 const isSignedIn = (request: Request) =>
   !readDemoSettings().signedOut &&
   request.headers.get('authorization') === DEMO_ACCESS_TOKEN
+
+/**
+ * Sends what an account may send only so often: 204, or 429 with when the
+ * next may go.
+ */
+function limited(send: () => unknown) {
+  try {
+    send()
+  } catch (error) {
+    if (error instanceof SummaryTestLimited) {
+      return HttpResponse.json(
+        { name: error.apiName, message: error.message, reason: error.reason },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(error.retryAfterSeconds) },
+        },
+      )
+    }
+    throw error
+  }
+
+  return new HttpResponse(null, { status: 204 })
+}
 
 function route(
   method: 'get' | 'post' | 'put' | 'delete',
@@ -1058,23 +1082,20 @@ export const handlers: HttpHandler[] = [
   route('put', '/summary-emails', ({ db, me, body }) =>
     summaryEmailState(db, saveRow('users', saveSummaryEmails(db, me, body))),
   ),
-  route('post', '/summary-emails/test', ({ db, me, body }) => {
-    try {
-      saveRow('users', sendSummaryTest(db, me, body))
-    } catch (error) {
-      if (error instanceof SummaryTestLimited) {
-        return HttpResponse.json(
-          { name: error.apiName, message: error.message, reason: error.reason },
-          {
-            status: 429,
-            headers: { 'Retry-After': String(error.retryAfterSeconds) },
-          },
-        )
-      }
-      throw error
-    }
-    return new HttpResponse(null, { status: 204 })
-  }),
+  route('post', '/summary-emails/test', ({ db, me, body }) =>
+    limited(() => saveRow('users', sendSummaryTest(db, me, body))),
+  ),
+  // The link that confirms a wallet account's profile email. Nothing is
+  // sent, so no link can be followed either.
+  route('post', '/summary-emails/confirmation', ({ db, me, body }) =>
+    limited(() => saveRow('users', sendSummaryConfirmation(db, me, body))),
+  ),
+  route(
+    'post',
+    '/summary-emails/confirmation/confirm',
+    () => unknownSummaryLink(),
+    { auth: false },
+  ),
   // A summary email's unsubscribe link, followed by anyone who has it. The
   // demo sends no email, so there is no link it could know.
   route('post', '/summary-emails/unsubscribe', () => unknownSummaryLink(), {

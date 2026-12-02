@@ -57,6 +57,8 @@ export type MockUser = {
     timeZone?: string
     language?: string
     tests?: string[]
+    /** When its last confirmation links were asked for: five in 24 hours. */
+    confirms?: string[]
   }
 }
 
@@ -243,6 +245,8 @@ export type Db = {
    * milliseconds: one a minute, as on the API. Not kept across reloads.
    */
   summaryTestAt: Record<string, number>
+  /** The same for a confirmation link: one a minute. */
+  summaryConfirmAt: Record<string, number>
 }
 
 type WorldShape = {
@@ -545,6 +549,7 @@ export function buildDb(settings: DemoSettings, now: number): Db {
     reports: [],
     hidden: { times: [], runs: [] },
     summaryTestAt: {},
+    summaryConfirmAt: {},
   }
 }
 

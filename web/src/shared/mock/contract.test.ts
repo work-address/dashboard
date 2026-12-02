@@ -54,6 +54,7 @@ const mock: ContractAdapter = {
       premium: id !== PEOPLE.freeOwner,
     }))
     db.summaryTestAt = {}
+    db.summaryConfirmAt = {}
     const project = (
       id: string,
       state: MockProject['state'],

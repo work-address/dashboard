@@ -96,29 +96,44 @@ const lastDue = (kind: Kind, timeZone: string, now: number) => {
 const kindBlock = (me: MockUser, kind: Kind) =>
   kind === 'monthly' && !me.premium ? ('needs-premium' as const) : null
 
+/**
+ * Whether a wallet account's profile email is the one it confirmed, however
+ * it is spelled (`SummaryRecipient.proven`).
+ */
+const isConfirmed = (me: MockUser) =>
+  Boolean(me.email) &&
+  Boolean(me.confirmedEmail) &&
+  me.email?.trim().toLowerCase() === me.confirmedEmail?.trim().toLowerCase()
+
 /** Where the account's summaries go, and what stands in the way of one. */
 const recipient = (
   db: Db,
   me: MockUser,
-): { email: string | null; blockedBy: SummaryEmailBlock | null } => {
+): {
+  email: string | null
+  emailConfirmed: boolean
+  blockedBy: SummaryEmailBlock | null
+} => {
   const google = isEmailAddress(me.address)
   const email = google ? me.address : me.email || null
+  const emailConfirmed = google || isConfirmed(me)
+  const to = { email, emailConfirmed }
   // A closed project is still owned; a deleted one is not.
   const owns = db.projects.some(
     (project) => project.ownerId === me.id && !project.deletedAt,
   )
 
   if (!owns) {
-    return { email, blockedBy: 'no-project' }
+    return { ...to, blockedBy: 'no-project' }
   }
   if (!email) {
-    return { email, blockedBy: 'no-email' }
+    return { ...to, blockedBy: 'no-email' }
   }
-  if (!google && me.confirmedEmail !== email) {
-    return { email, blockedBy: 'email-not-confirmed' }
+  if (!emailConfirmed) {
+    return { ...to, blockedBy: 'email-not-confirmed' }
   }
 
-  return { email, blockedBy: null }
+  return { ...to, blockedBy: null }
 }
 
 /**
@@ -289,6 +304,75 @@ export function sendSummaryTest(
 }
 
 /**
+ * "Send confirmation link": refused as the API refuses it, and otherwise
+ * counted as one of the account's five in 24 hours. Nothing is sent, so the
+ * address stays unconfirmed in the demo; the tab says the demo sends no
+ * email. Answers the account with that count, to be saved.
+ */
+export function sendSummaryConfirmation(
+  db: Db,
+  me: MockUser,
+  body: Record<string, unknown>,
+  now = Date.now(),
+): MockUser {
+  const { language, ...rest } = body
+
+  if (
+    Object.keys(rest).length > 0 ||
+    typeof language !== 'string' ||
+    !LANGUAGES.has(language)
+  ) {
+    throw new DemoHttpError(
+      400,
+      'A confirmation link takes one of the five languages',
+    )
+  }
+  if (isEmailAddress(me.address) || isConfirmed(me)) {
+    throw new DemoHttpError(409, 'This address is already confirmed')
+  }
+  if (!me.email) {
+    throw new DemoHttpError(
+      409,
+      'No summary can be sent to this account for now',
+      'no-email',
+      'SummaryEmailUnavailableException',
+    )
+  }
+
+  const confirms = (me.summaryEmails?.confirms ?? []).filter(
+    (sentAt) => Date.parse(sentAt) > now - DAY_MS,
+  )
+
+  if (confirms.length >= TESTS_A_DAY) {
+    throw new SummaryTestLimited(
+      'daily-cap',
+      Math.ceil((Date.parse(confirms[0]) + DAY_MS - now) / 1000),
+      'confirmation',
+    )
+  }
+
+  const sentAt = db.summaryConfirmAt[me.id]
+
+  if (sentAt !== undefined && sentAt + EVERY_MS > now) {
+    throw new SummaryTestLimited(
+      'too-soon',
+      Math.ceil((sentAt + EVERY_MS - now) / 1000),
+      'confirmation',
+    )
+  }
+
+  db.summaryConfirmAt[me.id] = now
+
+  return {
+    ...me,
+    summaryEmails: {
+      ...me.summaryEmails,
+      confirms: [...confirms, new Date(now).toISOString()],
+    },
+  }
+}
+
+/**
  * A link from a summary email that the demo cannot know: it sends none, so
  * every such link is answered as the API answers one it did not write.
  */
@@ -296,18 +380,29 @@ export function unknownSummaryLink(): never {
   throw new DemoHttpError(404, 'This link is not known')
 }
 
-/** One of the test email's two limits, with when the next may go. */
+/**
+ * One of the two limits on a test email or a confirmation link, with when
+ * the next may go.
+ */
 export class SummaryTestLimited extends DemoHttpError {
   retryAfterSeconds: number
 
-  constructor(reason: 'too-soon' | 'daily-cap', retryAfterSeconds: number) {
+  constructor(
+    reason: 'too-soon' | 'daily-cap',
+    retryAfterSeconds: number,
+    what: 'test' | 'confirmation' = 'test',
+  ) {
+    const each = what === 'test' ? 'test email' : 'confirmation link'
+
     super(
       429,
       reason === 'too-soon'
-        ? 'You can send one test email a minute'
-        : 'You can send five test emails in 24 hours',
+        ? `You can send one ${each} a minute`
+        : `You can send five ${each}s in 24 hours`,
       reason,
-      'SummaryTestLimitedException',
+      what === 'test'
+        ? 'SummaryTestLimitedException'
+        : 'SummaryConfirmLimitedException',
     )
     this.retryAfterSeconds = retryAfterSeconds
   }

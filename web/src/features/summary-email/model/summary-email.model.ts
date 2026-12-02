@@ -2,6 +2,8 @@ import { createEvent, createStore, sample } from 'effector'
 import { createGate } from 'effector-react'
 
 import {
+  getSummaryConfirmationFailed,
+  getSummaryConfirmationSent,
   getSummaryForm,
   getSummaryTestFailed,
   getSummaryTestRequest,
@@ -13,6 +15,7 @@ import {
 
 import {
   saveSummaryEmailsMutation,
+  sendSummaryConfirmationMutation,
   sendSummaryTestMutation,
   summaryEmailStateQuery,
   type SummaryEmailState,
@@ -45,6 +48,8 @@ type Pressed = {
 export const summarySaveRequested = createEvent<Pressed>()
 /** "Send a test email". */
 export const summaryTestRequested = createEvent<Pressed>()
+/** "Send confirmation link", in the language the dashboard is showing. */
+export const summaryConfirmationRequested = createEvent<string>()
 
 /**
  * What the tab was last told: by its read, and by a save, which answers
@@ -57,6 +62,8 @@ export const $summaryEmailState = createStore<SummaryEmailState | null>(null)
 
 export const $summaryEmailStateFailed = summaryEmailStateQuery.$failed
 export const $summaryTestPending = sendSummaryTestMutation.$pending
+export const $summaryConfirmationPending =
+  sendSummaryConfirmationMutation.$pending
 export const $summarySaving = saveSummaryEmailsMutation.$pending
 
 /** What the owner has changed and not yet saved. */
@@ -147,8 +154,38 @@ sample({
   target: showToastFx,
 })
 
-// Whatever stopped a test or a save may be a reason the tab now has to show.
 sample({
-  clock: [summaryTestFailed, saveSummaryEmailsMutation.finished.failure],
+  clock: summaryConfirmationRequested,
+  fn: toSummaryLanguage,
+  target: sendSummaryConfirmationMutation.start,
+})
+
+sample({
+  clock: sendSummaryConfirmationMutation.finished.success,
+  source: $summaryEmailState,
+  fn: (state) => getSummaryConfirmationSent(state?.email ?? null, DEMO_MODE),
+  target: showToastFx,
+})
+
+/** How the last confirmation link did not go, as the entity read it. */
+const summaryConfirmationFailed =
+  sendSummaryConfirmationMutation.finished.failure.map(
+    ({ error }) => error as SummaryTestFailure,
+  )
+
+sample({
+  clock: summaryConfirmationFailed.map(getSummaryConfirmationFailed),
+  filter: Boolean,
+  target: showToastFx,
+})
+
+// Whatever stopped a test, a link or a save may be a reason the tab now has
+// to show.
+sample({
+  clock: [
+    summaryTestFailed,
+    summaryConfirmationFailed,
+    saveSummaryEmailsMutation.finished.failure,
+  ],
   target: summaryEmailStateQuery.refresh,
 })

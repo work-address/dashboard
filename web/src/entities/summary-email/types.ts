@@ -50,6 +50,11 @@ export type SummaryKindState = {
 export type SummaryEmailState = {
   /** Where its summaries go; null where the account has no email. */
   email: string | null
+  /**
+   * Whether that address is proven the account's own: always for a Google
+   * account, and for a wallet account once its profile email is confirmed.
+   */
+  emailConfirmed: boolean
   /** Null when a summary can be sent. */
   blockedBy: SummaryEmailBlock | null
   /** Null until the tab is first saved. */

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  canConfirmSummaryEmail,
   canTickSummary,
   getBrowserZoneHint,
   getSummaryBlockText,
+  getSummaryConfirmationFailed,
+  getSummaryConfirmationSent,
   getSummaryForm,
   getSummaryLeaveTime,
   getSummaryLinkToken,
@@ -151,6 +154,7 @@ const kindState = (
 
 const tab = (fields: Partial<SummaryEmailState> = {}): SummaryEmailState => ({
   email: 'ana@example.com',
+  emailConfirmed: true,
   blockedBy: null,
   timeZone: null,
   kinds: [kindState('daily')],
@@ -518,5 +522,74 @@ describe('a link from a summary email', () => {
     expect(getSummaryLinkToken('#a-links-secret')).toBe('a-links-secret')
     expect(getSummaryLinkToken('')).toBe('')
     expect(getSummaryLinkToken('#')).toBe('')
+  })
+})
+
+describe('confirming a wallet account’s email', () => {
+  const unconfirmed = (fields: Partial<SummaryEmailState> = {}) =>
+    tab({
+      emailConfirmed: false,
+      blockedBy: 'email-not-confirmed',
+      ...fields,
+    })
+
+  it('is offered for an address that is not proven the account’s own', () => {
+    expect(canConfirmSummaryEmail(unconfirmed())).toBe(true)
+    // Whatever else stands in the way of a summary: the tab shows whether
+    // the address is confirmed.
+    expect(
+      canConfirmSummaryEmail(unconfirmed({ blockedBy: 'no-project' })),
+    ).toBe(true)
+  })
+
+  it('is not offered where there is nothing to confirm, or no way to', () => {
+    // A Google account, or an address already confirmed.
+    expect(canConfirmSummaryEmail(tab())).toBe(false)
+    // No email on the profile: the tab says where to add one.
+    expect(
+      canConfirmSummaryEmail(
+        unconfirmed({ email: null, blockedBy: 'no-email' }),
+      ),
+    ).toBe(false)
+    // A server that sends no email cannot send the link.
+    expect(
+      canConfirmSummaryEmail(unconfirmed({ blockedBy: 'mail-not-set-up' })),
+    ).toBe(false)
+  })
+
+  it('says where the link went, and in the demo that none was sent', () => {
+    expect(getSummaryConfirmationSent('ana@example.com', false)).toEqual({
+      type: 'success',
+      messageKey: 'summaryEmails.confirm.sent',
+      values: { email: 'ana@example.com' },
+    })
+    expect(getSummaryConfirmationSent('ana@example.com', true)).toEqual({
+      type: 'info',
+      messageKey: 'summaryEmails.test.demo',
+    })
+  })
+
+  it('says why a link did not go', () => {
+    expect(getSummaryConfirmationFailed({ kind: 'too-soon' })).toEqual({
+      type: 'error',
+      messageKey: 'summaryEmails.confirm.tooSoon',
+    })
+    expect(getSummaryConfirmationFailed({ kind: 'capped' })).toEqual({
+      type: 'error',
+      messageKey: 'summaryEmails.confirm.capped',
+    })
+    expect(
+      getSummaryConfirmationFailed({ kind: 'refused', reason: 'EAUTH' }),
+    ).toEqual({
+      type: 'error',
+      messageKey: 'summaryEmails.test.refused',
+      values: { reason: 'EAUTH' },
+    })
+    expect(getSummaryConfirmationFailed({ kind: 'failed' })).toEqual({
+      type: 'error',
+      messageKey: 'summaryEmails.confirm.failed',
+    })
+    // Nothing left to confirm: the tab reads its state again and shows it.
+    expect(getSummaryConfirmationFailed({ kind: 'blocked' })).toBeNull()
   })
 })

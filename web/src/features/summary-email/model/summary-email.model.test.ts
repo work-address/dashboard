@@ -7,6 +7,7 @@ import {
   $summaryEmailState,
   $summaryEmailStateFailed,
   summaryEditsDiscarded,
+  summaryConfirmationRequested,
   SummaryEmailGate,
   summaryEmailStateRetried,
   summaryKindToggled,
@@ -15,9 +16,10 @@ import {
   summaryTimeZoneChanged,
 } from './summary-email.model'
 
-const { readState, sendTest, save, toast, mode } = vi.hoisted(() => ({
+const { readState, sendTest, sendLink, save, toast, mode } = vi.hoisted(() => ({
   readState: vi.fn(),
   sendTest: vi.fn(),
+  sendLink: vi.fn(),
   save: vi.fn(),
   toast: vi.fn(),
   mode: { demo: false },
@@ -33,6 +35,7 @@ vi.mock('@/shared', async () => {
     baseApi: {
       summaryEmailControllerState: readState,
       summaryEmailControllerSendTest: sendTest,
+      summaryEmailControllerSendConfirmation: sendLink,
       summaryEmailControllerSave: save,
     },
     runApi,
@@ -62,6 +65,7 @@ const refusal = (status: number, data: unknown = {}) =>
 
 const READY = {
   email: 'ana@example.com',
+  emailConfirmed: true,
   blockedBy: null,
   timeZone: null,
   kinds: [
@@ -95,6 +99,7 @@ beforeEach(() => {
   readState.mockReset()
   sendTest.mockReset().mockResolvedValue({ data: undefined })
   save.mockReset()
+  sendLink.mockReset().mockResolvedValue({ data: undefined })
   toast.mockReset()
   mode.demo = false
 })
@@ -330,6 +335,80 @@ describe('saving the tab', () => {
 
     expect(sendTest).toHaveBeenCalledWith({
       body: { language: 'en', timeZone: 'Europe/Lisbon' },
+    })
+  })
+})
+
+describe('"Send confirmation link"', () => {
+  const UNCONFIRMED = {
+    ...READY,
+    emailConfirmed: false,
+    blockedBy: 'email-not-confirmed',
+  }
+
+  const press = (scope: ReturnType<typeof fork>, language = 'ru-RU') =>
+    allSettled(summaryConfirmationRequested, { scope, params: language })
+
+  it('asks for the link in the dashboard’s language and says where it went', async () => {
+    readState.mockResolvedValue({ data: UNCONFIRMED })
+
+    const scope = await openTab()
+
+    await press(scope)
+
+    expect(sendLink).toHaveBeenCalledExactlyOnceWith({
+      body: { language: 'ru' },
+    })
+    expect(toast).toHaveBeenCalledExactlyOnceWith({
+      type: 'success',
+      messageKey: 'summaryEmails.confirm.sent',
+      values: { email: 'ana@example.com' },
+    })
+  })
+
+  it('says to wait at one a minute and at five a day', async () => {
+    readState.mockResolvedValue({ data: UNCONFIRMED })
+
+    const scope = await openTab()
+
+    sendLink.mockResolvedValue(
+      refusal(429, {
+        name: 'SummaryConfirmLimitedException',
+        reason: 'too-soon',
+      }),
+    )
+    await press(scope)
+    expect(toast).toHaveBeenLastCalledWith({
+      type: 'error',
+      messageKey: 'summaryEmails.confirm.tooSoon',
+    })
+
+    sendLink.mockResolvedValue(
+      refusal(429, {
+        name: 'SummaryConfirmLimitedException',
+        reason: 'daily-cap',
+      }),
+    )
+    await press(scope)
+    expect(toast).toHaveBeenLastCalledWith({
+      type: 'error',
+      messageKey: 'summaryEmails.confirm.capped',
+    })
+  })
+
+  it('reads the tab again when there was nothing left to confirm', async () => {
+    readState.mockResolvedValue({ data: UNCONFIRMED })
+
+    const scope = await openTab()
+
+    sendLink.mockResolvedValue(refusal(409, { name: 'HttpError' }))
+    readState.mockResolvedValue({ data: READY })
+    await press(scope)
+
+    expect(toast).not.toHaveBeenCalled()
+    expect(scope.getState($summaryEmailState)).toMatchObject({
+      emailConfirmed: true,
+      blockedBy: null,
     })
   })
 })

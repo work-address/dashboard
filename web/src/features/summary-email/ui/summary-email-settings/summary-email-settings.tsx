@@ -5,11 +5,13 @@ import { useTranslation } from 'react-i18next'
 import styled from 'styled-components'
 
 import {
+  $summaryConfirmationPending,
   $summaryEdits,
   $summaryEmailState,
   $summaryEmailStateFailed,
   $summarySaving,
   $summaryTestPending,
+  canConfirmSummaryEmail,
   canTickSummary,
   getBrowserTimeZone,
   getBrowserZoneHint,
@@ -19,6 +21,7 @@ import {
   getSummaryStatus,
   getSummaryStatusText,
   getTimeZoneOptions,
+  summaryConfirmationRequested,
   SummaryEmailGate,
   summaryEmailStateRetried,
   summaryKindToggled,
@@ -53,9 +56,11 @@ export const SummaryEmailSettings = () => {
     edits,
     failed,
     sending,
+    confirming,
     saving,
     retry,
     sendTest,
+    sendConfirmation,
     toggleKind,
     changeTimeZone,
   } = useUnit({
@@ -63,9 +68,11 @@ export const SummaryEmailSettings = () => {
     edits: $summaryEdits,
     failed: $summaryEmailStateFailed,
     sending: $summaryTestPending,
+    confirming: $summaryConfirmationPending,
     saving: $summarySaving,
     retry: summaryEmailStateRetried,
     sendTest: summaryTestRequested,
+    sendConfirmation: summaryConfirmationRequested,
     toggleKind: summaryKindToggled,
     changeTimeZone: summaryTimeZoneChanged,
   })
@@ -85,6 +92,7 @@ export const SummaryEmailSettings = () => {
   const blocked = state
     ? getSummaryBlockText(state, t('settings.tabs.profile'))
     : null
+  const unconfirmed = state !== null && canConfirmSummaryEmail(state)
   const browserZone = form
     ? getBrowserZoneHint(form.timeZone, browserTimeZone)
     : null
@@ -126,6 +134,23 @@ export const SummaryEmailSettings = () => {
               </Value>
             </Facts>
           )}
+          {unconfirmed && (
+            <Confirm>
+              <Reason role="status">
+                {t('summaryEmails.blocked.emailNotConfirmed', {
+                  email: state?.email ?? '',
+                })}
+              </Reason>
+              <Button
+                variant="outline"
+                color="neutral"
+                loading={confirming}
+                onClick={() => sendConfirmation(i18n.language)}
+              >
+                {t('summaryEmails.confirm.action')}
+              </Button>
+            </Confirm>
+          )}
           <Kinds>
             {(state?.kinds ?? []).map(({ kind, blockedBy }) => {
               const id = `summary-emails-${kind}`
@@ -166,9 +191,12 @@ export const SummaryEmailSettings = () => {
                 </Kind>
               )
             })}
-            {blocked && (
-              <Reason role="status">{t(blocked.key, blocked.values)}</Reason>
-            )}
+            {/* An address that is not confirmed says so above, beside the
+                button that confirms it. */}
+            {blocked &&
+              !(unconfirmed && state?.blockedBy === 'email-not-confirmed') && (
+                <Reason role="status">{t(blocked.key, blocked.values)}</Reason>
+              )}
           </Kinds>
           <TimeZone>
             <Select
@@ -342,6 +370,20 @@ const Reason = styled.p`
   margin: 0;
   color: var(--ui-text);
   font-size: var(--ui-body-size);
+`
+
+/* The reason beside the button that settles it; under it on a phone. */
+const Confirm = styled.div`
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: center;
+  gap: var(--ui-space-2) var(--ui-space-4);
+
+  ${(p) => p.theme.breakpoints.down('md')} {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
 `
 
 const TimeZone = styled.div`

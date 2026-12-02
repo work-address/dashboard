@@ -1,7 +1,10 @@
 export {
+  canConfirmSummaryEmail,
   canTickSummary,
   getBrowserZoneHint,
   getSummaryBlockText,
+  getSummaryConfirmationFailed,
+  getSummaryConfirmationSent,
   getSummaryForm,
   getSummaryLeaveTime,
   getSummaryLinkToken,
@@ -26,7 +29,9 @@ export {
   $summaryEmailState,
   $summaryEmailStateFailed,
   $summarySaving,
+  $summaryConfirmationPending,
   $summaryTestPending,
+  summaryConfirmationRequested,
   summaryEditsDiscarded,
   SummaryEmailGate,
   summaryEmailStateRetried,
@@ -40,7 +45,10 @@ export {
   useSummaryEmailDraft,
 } from './use-summary-email-draft'
 export {
+  $summaryConfirm,
   $summaryUnsubscribe,
+  summaryConfirmRequested,
   summaryUnsubscribeRequested,
+  type SummaryConfirm,
   type SummaryUnsubscribe,
 } from './summary-links.model'

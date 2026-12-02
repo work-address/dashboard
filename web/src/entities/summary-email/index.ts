@@ -1,6 +1,8 @@
 export {
+  confirmSummaryEmailMutation,
   isUnknownSummaryLink,
   saveSummaryEmailsMutation,
+  sendSummaryConfirmationMutation,
   sendSummaryTestMutation,
   summaryEmailStateQuery,
   toSummaryTestFailure,

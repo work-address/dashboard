@@ -4,6 +4,7 @@ import { AxiosError } from 'axios'
 import type {
   SummaryEmailState,
   SummaryKind,
+  SummaryLanguage,
   SummarySettings,
   SummaryTestFailure,
   SummaryTestRequest,
@@ -17,6 +18,7 @@ const toSummaryEmailState = (
   state: SummaryEmailStateDto,
 ): SummaryEmailState => ({
   email: state.email ?? null,
+  emailConfirmed: state.emailConfirmed,
   blockedBy: state.blockedBy ?? null,
   timeZone: state.timeZone ?? null,
   kinds: state.kinds.map((kind) => ({
@@ -124,6 +126,57 @@ export const unsubscribeSummaryMutation = createMutation({
     } catch (error) {
       if (isUnknownSummaryLink(error)) {
         return null
+      }
+
+      throw error
+    }
+  },
+})
+
+/**
+ * Sends the account the link that confirms its profile email, written in
+ * the language the dashboard is showing. It fails as a test email does,
+ * with a `SummaryTestFailure` read from the request's error here.
+ */
+export const sendSummaryConfirmationMutation = createMutation({
+  handler: async (language: SummaryLanguage): Promise<void> => {
+    try {
+      // The tab says what happened in its own words, whichever way it went.
+      await runApi(
+        () =>
+          baseApi.summaryEmailControllerSendConfirmation({
+            body: { language },
+          }),
+        'in-place',
+      )
+    } catch (error) {
+      throw toSummaryTestFailure(error)
+    }
+  },
+})
+
+/**
+ * Follows a confirmation link once its page's button is pressed. Answers
+ * whether the address is now confirmed: false for a link the API does not
+ * know, which is also one that was used, is a day old, or was sent to an
+ * address the profile no longer holds. Sent without the reader's session.
+ */
+export const confirmSummaryEmailMutation = createMutation({
+  handler: async (token: string): Promise<boolean> => {
+    try {
+      await runApi(
+        () =>
+          baseApi.summaryEmailControllerConfirm({
+            body: { token },
+            headers: { Authorization: '' },
+          }),
+        'in-place',
+      )
+
+      return true
+    } catch (error) {
+      if (isUnknownSummaryLink(error)) {
+        return false
       }
 
       throw error

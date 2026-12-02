@@ -277,6 +277,7 @@ describe('summary emails in the demo', () => {
     expect(unticked.status).toBe(200)
     expect(unticked.body).toEqual({
       email: me().email,
+      emailConfirmed: true,
       blockedBy: null,
       timeZone: 'Asia/Tokyo',
       kinds: ['daily', 'weekly', 'monthly'].map((kind) => ({
@@ -377,5 +378,81 @@ describe('summary emails in the demo', () => {
     }
     // Nothing was switched off by asking.
     expect((await state()).kinds[0].ticked).toBe(true)
+  })
+
+  it('answers "Send confirmation link" as the API does, and sends nothing', async () => {
+    const ask = (fields: Record<string, unknown> = {}) =>
+      call('post', '/summary-emails/confirmation', {
+        language: 'en',
+        ...fields,
+      })
+
+    // The demo's own account opens confirmed: there is nothing to confirm.
+    expect(await state()).toMatchObject({ emailConfirmed: true })
+    expect((await ask()).status).toBe(409)
+
+    // A changed profile email is a new one.
+    await call('put', '/user', { email: 'new@example.com' })
+    expect(await state()).toMatchObject({
+      email: 'new@example.com',
+      emailConfirmed: false,
+      blockedBy: 'email-not-confirmed',
+    })
+    expect((await ask({ language: 'fr' })).status).toBe(400)
+    expect((await ask()).status).toBe(204)
+
+    // One a minute.
+    const second = await ask()
+
+    expect(second.status).toBe(429)
+    expect(second.body).toMatchObject({
+      name: 'SummaryConfirmLimitedException',
+      reason: 'too-soon',
+    })
+    expect(Number(second.retryAfter)).toBeGreaterThan(0)
+
+    // Nothing was sent, so the address stays as it was.
+    expect(await state()).toMatchObject({ emailConfirmed: false })
+
+    // And five in 24 hours.
+    const db = demoDb()
+
+    for (let sent = 1; sent < 5; sent++) {
+      db.summaryConfirmAt[db.meId] -= 60_000
+      expect((await ask()).status, String(sent)).toBe(204)
+    }
+    db.summaryConfirmAt[db.meId] -= 60_000
+
+    const sixth = await ask()
+
+    expect(sixth.status).toBe(429)
+    expect(sixth.body.reason).toBe('daily-cap')
+
+    // Spelled another way, the address that was confirmed still is.
+    await call('put', '/user', { email: me().confirmedEmail?.toUpperCase() })
+    expect(await state()).toMatchObject({ emailConfirmed: true })
+  })
+
+  it('knows no confirmation link, since it sends no email', async () => {
+    expect(
+      (
+        await call(
+          'post',
+          '/summary-emails/confirmation/confirm',
+          { token: 'a-links-secret' },
+          { session: false },
+        )
+      ).status,
+    ).toBe(404)
+    expect(
+      (
+        await call(
+          'post',
+          '/summary-emails/confirmation',
+          {},
+          { session: false },
+        )
+      ).status,
+    ).toBe(401)
   })
 })

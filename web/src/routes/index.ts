@@ -65,6 +65,7 @@ type MainRoutes = Route<
   Route<'/report/:token', 'report', NoChildRoutes, { token: string }> &
   Route<'/report', 'reports'> &
   Route<'/unsubscribe', 'unsubscribe'> &
+  Route<'/confirm-email', 'confirmEmail'> &
   Route<'/settings', 'settings', NoChildRoutes, SettingsAddress | void> &
   Addressed<'settings', SettingsAddress> &
   Route<
@@ -312,6 +313,13 @@ export const routes: MainRoutes = {
   unsubscribe: {
     schema: '/unsubscribe',
     build: () => '/unsubscribe',
+  },
+
+  // Where a confirmation email's button leads: open to anyone, with the
+  // link's secret after the `#` too.
+  confirmEmail: {
+    schema: '/confirm-email',
+    build: () => '/confirm-email',
   },
 }
 

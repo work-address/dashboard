@@ -328,6 +328,18 @@ export const getSummaryBlockText = (
   return { key }
 }
 
+/**
+ * Whether the tab offers "Send confirmation link": a wallet account's
+ * profile email that is not proven its own, on a server that can send the
+ * link. An account with no email is told where to add one instead.
+ */
+export const canConfirmSummaryEmail = ({
+  email,
+  emailConfirmed,
+  blockedBy,
+}: SummaryEmailState): boolean =>
+  email !== null && !emailConfirmed && blockedBy !== 'mail-not-set-up'
+
 /** A toast, as a model asks for one. */
 type SummaryToast = {
   type: 'success' | 'info' | 'error'
@@ -378,6 +390,49 @@ export const getSummaryTestFailed = (
   }
 
   return { type: 'error', messageKey: 'summaryEmails.test.failed' }
+}
+
+/**
+ * What to say once a confirmation link is on its way. The demo answers as
+ * the API would and sends nothing, so it says that instead.
+ */
+export const getSummaryConfirmationSent = (
+  email: string | null,
+  demo: boolean,
+): SummaryToast =>
+  demo
+    ? { type: 'info', messageKey: 'summaryEmails.test.demo' }
+    : {
+        type: 'success',
+        messageKey: 'summaryEmails.confirm.sent',
+        values: { email: email ?? '' },
+      }
+
+/**
+ * What to say when a confirmation link did not go. Nothing where there is
+ * no longer anything to confirm: the tab reads its state again and shows it.
+ */
+export const getSummaryConfirmationFailed = (
+  failure: SummaryTestFailure,
+): SummaryToast | null => {
+  if (failure.kind === 'blocked') {
+    return null
+  }
+  if (failure.kind === 'too-soon') {
+    return { type: 'error', messageKey: 'summaryEmails.confirm.tooSoon' }
+  }
+  if (failure.kind === 'capped') {
+    return { type: 'error', messageKey: 'summaryEmails.confirm.capped' }
+  }
+  if (failure.kind === 'refused') {
+    return {
+      type: 'error',
+      messageKey: 'summaryEmails.test.refused',
+      values: { reason: failure.reason },
+    }
+  }
+
+  return { type: 'error', messageKey: 'summaryEmails.confirm.failed' }
 }
 
 /**
