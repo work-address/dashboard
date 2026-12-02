@@ -7,7 +7,12 @@ import { SummaryEmailRecord } from '@/entity/summary-email-record'
 import { TimeAgent } from '@/entity/time-agent'
 import { User } from '@/entity/user'
 import { IConfigParameters, IMailSettings } from '@/model/config'
-import { SummaryKind, SummaryLanguage } from '@/model/summary-email'
+import {
+  ISummarySettings,
+  SummaryKind,
+  SummaryLanguage,
+} from '@/model/summary-email'
+import { UserRepository } from '@/repository/user-repository'
 import { runPromise } from '@/service/effect-bridge'
 import { SummaryEmailManager } from '@/service/summary-email-manager'
 import { SummarySender } from '@/service/summary-sender'
@@ -90,6 +95,13 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     }
 
     return { owner, project }
+  }
+
+  /** What an account chose on the tab, set as it is stored. */
+  private settings(user: User, settings: ISummarySettings) {
+    return this.container
+      .get<UserRepository>('UserRepository')
+      .changeSummaryEmails(user.id, () => settings)
   }
 
   private track(project: Project, author: User, from: string, minutes = 60) {
@@ -440,12 +452,10 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     // may stay from when it was, and nothing goes to the address.
     const walletProject = await this.projects.createPersonal(wallet, 60)
 
-    await this.conn.getRepository(User).update(wallet.id, {
-      summaryEmails: {
-        since: { daily: '2026-11-09T12:00:00.000Z' },
-        timeZone: 'Asia/Tokyo',
-        language: 'en',
-      },
+    await this.settings(wallet, {
+      since: { daily: '2026-11-09T12:00:00.000Z' },
+      timeZone: 'Asia/Tokyo',
+      language: 'en',
     })
     for (const [project, author] of [
       [unticked.project, unticked.owner],
@@ -867,13 +877,11 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     )
     const project = await this.projects.createPersonal(wallet, 60)
     const settings = (confirmedEmail?: string) =>
-      this.conn.getRepository(User).update(wallet.id, {
-        summaryEmails: {
-          since: { daily: '2026-11-09T12:00:00.000Z' },
-          timeZone: 'Asia/Tokyo',
-          language: 'en',
-          ...(confirmedEmail ? { confirmedEmail } : {}),
-        },
+      this.settings(wallet, {
+        since: { daily: '2026-11-09T12:00:00.000Z' },
+        timeZone: 'Asia/Tokyo',
+        language: 'en',
+        ...(confirmedEmail ? { confirmedEmail } : {}),
       })
 
     await this.track(project, wallet, '2026-11-10T03:00:00Z')

@@ -40,8 +40,16 @@ export class User extends AbstractBaseEntity implements IUser {
   @Column('jsonb', { default: () => "'[]'::jsonb" })
   personalRedactionRules: import('@/model/dto/user-settings').RedactionRuleDto[]
 
-  /** What the account chose on the Email summaries tab. Never returned as is. */
-  @Column('jsonb', { default: () => "'{}'::jsonb" })
+  /**
+   * What the account chose on the Email summaries tab. Never returned as is.
+   *
+   * No save of the account writes it (`update: false`): code all over holds
+   * a copy of the account read when its request began, and saving that copy
+   * would put back what a link, the tab or a send has changed since. It
+   * changes only through `UserRepository.changeSummaryEmails`, which reads
+   * the row again under a lock.
+   */
+  @Column({ type: 'jsonb', default: () => "'{}'::jsonb", update: false })
   summaryEmails: import('@/model/summary-email').ISummarySettings
 
   // An EVM address for a wallet account, the Google email for a Google account.

@@ -1436,4 +1436,106 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
     expect(all).to.include('"email":"[REDACTED]"')
     expect(all).to.not.include('ana.second@example.com')
   }
+
+  /**
+   * A change to what an account chose is made to the row as it is now,
+   * never to the copy a request began with: a slow request puts nothing
+   * back that changed while it ran.
+   */
+  @test()
+  @timeout(10000)
+  async aSlowRequestPutsBackNothingThatChangedMeanwhile() {
+    const wallet = await this.walletAccount('ana@example.com')
+
+    await this.project(wallet, 'Mobile app')
+
+    // A save of the tab has read the account. A confirmation link is sent
+    // and counted before the save writes.
+    const savingTheTab = await this.fresh(wallet)
+
+    await this.summaries.sendConfirmation(await this.fresh(wallet), {
+      language: 'en',
+    })
+
+    const token = this.confirmToken()
+
+    await this.summaries.save(savingTheTab, {
+      kinds: [],
+      timeZone: 'Europe/Lisbon',
+      language: 'en',
+    })
+
+    const afterSave = await this.stored(wallet)
+
+    expect(afterSave.timeZone).to.equal('Europe/Lisbon')
+    // The link's count and the link itself are still there.
+    expect(afterSave.confirms).to.have.length(1)
+    expect((await this.followConfirmation(token)).status).to.equal(204)
+
+    // A test email is being sent. An unsubscribe lands before it has
+    // counted itself, and stays.
+    const owner = await this.subscriber()
+    const sendingATest = await this.fresh(owner)
+
+    await this.summaries.unsubscribe(this.unsubscribeToken(owner))
+    await this.summaries.sendTest(sendingATest, {
+      timeZone: 'UTC',
+      language: 'en',
+    })
+    expect(await this.ticks(owner)).to.deep.equal(['weekly'])
+    expect((await this.stored(owner)).tests).to.have.length(1)
+
+    // And the other way round: a save of the tab that began before a test
+    // was counted does not take the count back.
+    const savingAgain = await this.fresh(owner)
+
+    await this.summaries.sendTest(
+      await this.fresh(owner),
+      { timeZone: 'UTC', language: 'en' },
+      new Date(Date.now() + 2 * 60000),
+    )
+    await this.summaries.save(savingAgain, {
+      kinds: ['weekly'],
+      timeZone: 'Asia/Tokyo',
+      language: 'ja',
+    })
+    expect((await this.stored(owner)).tests).to.have.length(2)
+  }
+
+  /**
+   * Other code saves the whole account from a copy it read earlier: a plan
+   * change, the choice of who keeps tracking, a wallet connected. None of
+   * them writes what the account chose here.
+   */
+  @test()
+  @timeout(10000)
+  async savingTheWholeAccountFromAnOldCopyLeavesTheSettingsAlone() {
+    const owner = await this.googleAccount()
+
+    await this.project(owner, 'Website redesign')
+
+    const oldCopy = await this.fresh(owner)
+
+    expect(
+      (await this.save(owner, { kinds: ['daily', 'weekly'] })).status,
+    ).to.equal(200)
+
+    oldCopy.company = 'Changed elsewhere'
+    await runPromise(
+      this.container.get<UserManager>('UserManager').saveSingle(oldCopy),
+    )
+
+    expect((await this.fresh(owner)).company).to.equal('Changed elsewhere')
+    expect(await this.ticks(owner)).to.deep.equal(['daily', 'weekly'])
+
+    // Nor can such a save write settings of its own making.
+    const forged = await this.fresh(owner)
+
+    forged.summaryEmails = { since: {}, confirmedEmail: 'x@example.com' }
+    await runPromise(
+      this.container.get<UserManager>('UserManager').saveSingle(forged),
+    )
+    expect(await this.ticks(owner)).to.deep.equal(['daily', 'weekly'])
+    expect((await this.stored(owner)).confirmedEmail).to.equal(undefined)
+  }
 }

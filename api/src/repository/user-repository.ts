@@ -2,8 +2,9 @@ import { Effect } from 'effect'
 import { inject, injectable } from 'inversify'
 import { EntityNotFoundError } from 'typeorm'
 
+import { getDataSource } from '@/connector/data-source'
 import { User } from '@/entity/user'
-import { SummaryKind } from '@/model/summary-email'
+import { ISummarySettings, SummaryKind } from '@/model/summary-email'
 import { Filter } from '@/service/filter'
 import {
   AbstractRepositoryTemplate,
@@ -24,6 +25,45 @@ export class UserRepository extends AbstractRepositoryTemplate<User> {
   protected target = User
   @inject('Filter')
   protected filter: Filter
+
+  /**
+   * Changes what an account chose on the Email summaries tab, and what is
+   * counted there. The row is read again under a lock, `change` is given
+   * what it holds now and answers what it should hold, and only that column
+   * is written: so two changes at once both stay, and none works from a
+   * copy that is seconds old. `change` answers null to leave it as it is,
+   * and may throw to refuse. Answers the account as it then is, or null
+   * where there is none.
+   */
+  public async changeSummaryEmails(
+    userId: string,
+    change: (
+      settings: ISummarySettings,
+      account: User,
+    ) => ISummarySettings | null,
+  ): Promise<User | null> {
+    return getDataSource().transaction(async (tx) => {
+      const account = await tx.findOne(User, {
+        where: { id: userId },
+        lock: { mode: 'pessimistic_write' },
+      })
+
+      if (!account) return null
+
+      const next = change(account.summaryEmails ?? {}, account)
+
+      if (next) {
+        // Written by hand: no save or update of the entity carries it.
+        await tx.query(
+          `UPDATE "user" SET "summaryEmails" = $1::jsonb WHERE "id" = $2`,
+          [JSON.stringify(next), userId],
+        )
+        account.summaryEmails = next
+      }
+
+      return account
+    })
+  }
 
   /**
    * The accounts that have a kind of summary email ticked, with what they

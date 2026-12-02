@@ -13,6 +13,7 @@ import {
 } from '@/model/dto/summary-email'
 import {
   ISummaryEmailState,
+  ISummarySettings,
   SUMMARY_KINDS,
   SummaryKind,
   SummaryKindBlock,
@@ -33,10 +34,11 @@ import { SummaryRecipient } from '@/service/summary-recipient'
 import { SummarySchedule } from '@/service/summary-schedule'
 import { SummaryTestLimit } from '@/service/summary-test-limit'
 
-/** How many test emails an account may send in any 24 hours. */
-const TESTS_A_DAY = 5
-/** And how many confirmation links. */
-const CONFIRMS_A_DAY = 5
+/**
+ * How many test emails an account may send in any 24 hours, and how many
+ * confirmation links.
+ */
+const SENDS_A_DAY = 5
 const DAY_MS = 86_400_000
 
 /**
@@ -110,33 +112,54 @@ export class SummaryEmailManager {
       throw new BadRequestError('Invalid timezone')
     }
 
-    const before = user.summaryEmails?.since ?? {}
-    const added = settings.kinds.filter((kind) => !before[kind])
     const { blockedBy } = await this.recipient(user)
 
-    if (added.length && blockedBy) {
-      throw new SummaryEmailUnavailableException(blockedBy)
-    }
+    await this.change(user, (stored) => {
+      // Which ticks are new is told from the row as it is now: one that a
+      // link has switched off meanwhile is a new tick again.
+      const before = stored.since ?? {}
+      const added = settings.kinds.filter((kind) => !before[kind])
+      const refused =
+        added.length > 0
+          ? (blockedBy ??
+            added
+              .map((kind) => this.kindBlock(user, kind))
+              .find((block) => block !== null))
+          : null
 
-    const kindBlock = added
-      .map((kind) => this.kindBlock(user, kind))
-      .find((block) => block !== null)
+      if (refused) throw new SummaryEmailUnavailableException(refused)
 
-    if (kindBlock) throw new SummaryEmailUnavailableException(kindBlock)
-
-    user.summaryEmails = {
-      ...user.summaryEmails,
-      since: Object.fromEntries(
-        settings.kinds.map((kind) => [kind, before[kind] ?? now.toISOString()]),
-      ),
-      timeZone: settings.timeZone,
-      language: settings.language,
-    }
-    await this.users
-      .getRepo()
-      .update(user.id, { summaryEmails: user.summaryEmails })
+      return {
+        ...stored,
+        since: Object.fromEntries(
+          settings.kinds.map((kind) => [
+            kind,
+            before[kind] ?? now.toISOString(),
+          ]),
+        ),
+        timeZone: settings.timeZone,
+        language: settings.language,
+      }
+    })
 
     return this.state(user)
+  }
+
+  /**
+   * Changes what the account chose, on the row as it is now
+   * (`UserRepository.changeSummaryEmails`), and brings the copy this
+   * request holds up to date with it.
+   */
+  private async change(
+    user: User,
+    change: (
+      stored: ISummarySettings,
+      account: User,
+    ) => ISummarySettings | null,
+  ): Promise<void> {
+    const account = await this.users.changeSummaryEmails(user.id, change)
+
+    if (account) user.summaryEmails = account.summaryEmails
   }
 
   /**
@@ -148,20 +171,19 @@ export class SummaryEmailManager {
    */
   public async unsubscribe(token: string): Promise<{ kind: SummaryKind }> {
     const link = this.links.readUnsubscribe(token)
-    const user = link
-      ? await this.users.getRepo().findOneBy({ id: link.userId })
+    const account = link
+      ? await this.users.changeSummaryEmails(link.userId, (stored) => {
+          if (!stored.since?.[link.kind]) return null
+
+          const since = { ...stored.since }
+
+          delete since[link.kind]
+
+          return { ...stored, since }
+        })
       : null
 
-    if (!link || !user) throw new NotFoundError('This link is not known')
-
-    const since = { ...user.summaryEmails?.since }
-
-    if (since[link.kind]) {
-      delete since[link.kind]
-      await this.users
-        .getRepo()
-        .update(user.id, { summaryEmails: { ...user.summaryEmails, since } })
-    }
+    if (!link || !account) throw new NotFoundError('This link is not known')
 
     return { kind: link.kind }
   }
@@ -223,46 +245,90 @@ export class SummaryEmailManager {
     }
     if (!user.email) throw new SummaryEmailUnavailableException('no-email')
 
-    const dayAgo = now.getTime() - DAY_MS
-    const confirms = (user.summaryEmails?.confirms ?? []).filter(
-      (sentAt) => Date.parse(sentAt) > dayAgo,
-    )
-
-    if (confirms.length >= CONFIRMS_A_DAY) {
-      throw new SummaryConfirmLimitedException(
-        'daily-cap',
-        Math.ceil((Date.parse(confirms[0]) - dayAgo) / 1000),
-      )
-    }
-
-    this.confirmLimit.take(user.id, now.getTime())
-
+    const to = user.email
     const { token, hash } = this.links.newConfirm(user.id)
 
-    await this.mailer.send({
-      kind: 'summary-confirm',
-      to: user.email,
-      ...SummaryConfirmEmail.of({
-        language: request.language,
-        account: user.address,
-        url: SummaryLinks.confirmPage(mail.publicUrl, token),
-      }),
+    await this.spend(user, 'confirms', now, async () => {
+      await this.mailer.send({
+        kind: 'summary-confirm',
+        to,
+        ...SummaryConfirmEmail.of({
+          language: request.language,
+          account: user.address,
+          url: SummaryLinks.confirmPage(mail.publicUrl, token),
+        }),
+      })
     })
 
     // Kept once the mail server has taken the email: the hash of the
     // link's secret, never the secret itself.
-    user.summaryEmails = {
-      ...user.summaryEmails,
+    await this.change(user, (stored) => ({
+      ...stored,
       confirm: {
         hash,
-        email: user.email.trim().toLowerCase(),
+        email: to.trim().toLowerCase(),
         expiresAt: new Date(now.getTime() + DAY_MS).toISOString(),
       },
-      confirms: [...confirms, now.toISOString()],
+    }))
+  }
+
+  /**
+   * Sends one of the emails an account may ask for only so often: five in
+   * any 24 hours, and one try a minute. The five are counted with the
+   * account, on its row under a lock, so a restart does not start the
+   * count again and two requests at once cannot both be the fifth. The
+   * place is taken before the email is sent and given back when the mail
+   * server did not accept it: only an accepted email counts, so whoever is
+   * still setting the server up can keep trying.
+   */
+  private async spend(
+    user: User,
+    counted: 'tests' | 'confirms',
+    now: Date,
+    send: () => Promise<void>,
+  ): Promise<void> {
+    const stamp = now.toISOString()
+    const dayAgo = now.getTime() - DAY_MS
+    const limited = (reason: 'daily-cap', retryAfterSeconds: number): Error =>
+      counted === 'tests'
+        ? new SummaryTestLimitedException(reason, retryAfterSeconds)
+        : new SummaryConfirmLimitedException(reason, retryAfterSeconds)
+
+    await this.change(user, (stored) => {
+      const recent = (stored[counted] ?? []).filter(
+        (sentAt) => Date.parse(sentAt) > dayAgo,
+      )
+
+      if (recent.length >= SENDS_A_DAY) {
+        throw limited(
+          'daily-cap',
+          Math.ceil((Date.parse(recent[0]) - dayAgo) / 1000),
+        )
+      }
+
+      return { ...stored, [counted]: [...recent, stamp] }
+    })
+
+    try {
+      // After the refusal above, so a press that could send nothing is not
+      // the account's one try for the minute.
+      const minute = counted === 'tests' ? this.limit : this.confirmLimit
+
+      minute.take(user.id, now.getTime())
+      await send()
+    } catch (error) {
+      await this.change(user, (stored) => {
+        const kept = [...(stored[counted] ?? [])]
+        const place = kept.indexOf(stamp)
+
+        if (place === -1) return null
+        kept.splice(place, 1)
+
+        return { ...stored, [counted]: kept }
+      })
+
+      throw error
     }
-    await this.users
-      .getRepo()
-      .update(user.id, { summaryEmails: user.summaryEmails })
   }
 
   /**
@@ -274,41 +340,45 @@ export class SummaryEmailManager {
    */
   public async confirm(token: string, now = new Date()): Promise<void> {
     const link = this.links.readConfirm(token)
-    const user = link
-      ? await this.users.getRepo().findOneBy({ id: link.userId })
-      : null
-    const sent = user?.summaryEmails?.confirm
-    const expiresAt = Date.parse(sent?.expiresAt ?? '')
+    let confirmed = false
 
-    if (
-      !link ||
-      !user ||
-      !sent ||
-      !SummaryLinks.sameHash(sent.hash, link.hash) ||
-      Number.isNaN(expiresAt) ||
-      now.getTime() >= expiresAt ||
-      !user.email ||
-      !SummaryRecipient.same(user.email, sent.email)
-    ) {
-      throw new NotFoundError('This link does not work')
+    if (link) {
+      // Read and used under the row's lock: a link pressed twice at once
+      // works once.
+      await this.users.changeSummaryEmails(link.userId, (stored, account) => {
+        const sent = stored.confirm
+        const expiresAt = Date.parse(sent?.expiresAt ?? '')
+
+        if (
+          !sent ||
+          !SummaryLinks.sameHash(sent.hash, link.hash) ||
+          Number.isNaN(expiresAt) ||
+          now.getTime() >= expiresAt ||
+          !account.email ||
+          !SummaryRecipient.same(account.email, sent.email)
+        ) {
+          return null
+        }
+
+        const settings = { ...stored }
+
+        delete settings.confirm
+        confirmed = true
+
+        return {
+          ...settings,
+          confirmedEmail: sent.email,
+          since: Object.fromEntries(
+            Object.keys(settings.since ?? {}).map((kind) => [
+              kind,
+              now.toISOString(),
+            ]),
+          ),
+        }
+      })
     }
 
-    // Used: the link works once.
-    const settings = { ...user.summaryEmails }
-
-    delete settings.confirm
-    await this.users.getRepo().update(user.id, {
-      summaryEmails: {
-        ...settings,
-        confirmedEmail: sent.email,
-        since: Object.fromEntries(
-          Object.keys(settings.since ?? {}).map((kind) => [
-            kind,
-            now.toISOString(),
-          ]),
-        ),
-      },
-    })
+    if (!confirmed) throw new NotFoundError('This link does not work')
   }
 
   /**
@@ -332,50 +402,25 @@ export class SummaryEmailManager {
       throw new SummaryEmailUnavailableException(blockedBy ?? 'no-email')
     }
 
-    // Five in any 24 hours, counted with the account so a restart does not
-    // start the count again: a mail service allows only so many emails a
+    // Five in any 24 hours: a mail service allows only so many emails a
     // day, and one account must not use up every owner's.
-    const dayAgo = now.getTime() - DAY_MS
-    const tests = (user.summaryEmails?.tests ?? []).filter(
-      (sentAt) => Date.parse(sentAt) > dayAgo,
-    )
+    await this.spend(user, 'tests', now, async () => {
+      const period = SummaryPeriod.yesterday(now, request.timeZone)
+      const figures = await this.figures.read(user, period)
 
-    if (tests.length >= TESTS_A_DAY) {
-      throw new SummaryTestLimitedException(
-        'daily-cap',
-        Math.ceil((Date.parse(tests[0]) - dayAgo) / 1000),
-      )
-    }
-
-    // After the refusals above, so a press that could send nothing is not
-    // the account's one try for the minute.
-    this.limit.take(user.id, now.getTime())
-
-    const period = SummaryPeriod.yesterday(now, request.timeZone)
-    const figures = await this.figures.read(user, period)
-
-    await this.mailer.send({
-      kind: 'summary-test',
-      to: email,
-      ...SummaryEmail.of({
-        kind: 'daily',
-        figures,
-        period,
-        language: request.language,
-        readAt: now,
-        publicUrl: this.parameters.mail?.publicUrl ?? '',
-        sentBecause: 'test',
-      }),
+      await this.mailer.send({
+        kind: 'summary-test',
+        to: email,
+        ...SummaryEmail.of({
+          kind: 'daily',
+          figures,
+          period,
+          language: request.language,
+          readAt: now,
+          publicUrl: this.parameters.mail?.publicUrl ?? '',
+          sentBecause: 'test',
+        }),
+      })
     })
-
-    // Only an email the mail server accepted counts towards the five, so
-    // whoever is still setting the server up can keep trying.
-    user.summaryEmails = {
-      ...user.summaryEmails,
-      tests: [...tests, now.toISOString()],
-    }
-    await this.users
-      .getRepo()
-      .update(user.id, { summaryEmails: user.summaryEmails })
   }
 }
