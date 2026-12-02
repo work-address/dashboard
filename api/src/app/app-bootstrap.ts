@@ -11,6 +11,12 @@ export async function createApp() {
 
   const env = AppConfig.getEnv()
   const parameters = AppConfig.readConfig()
+  const mail = AppConfig.readMail()
+
+  // Half-set mail settings send nothing, which nobody would notice otherwise.
+  if (mail.problem) {
+    console.warn(mail.problem)
+  }
 
   return new App(parameters, env)
 }

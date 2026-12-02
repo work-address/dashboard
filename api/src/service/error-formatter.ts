@@ -1,5 +1,6 @@
 import { ValidationError } from 'class-validator'
 
+import MailFailedException from '@/exception/mail-failed-exception'
 import MobileTimeNotAllowedException from '@/exception/mobile-time-not-allowed-exception'
 import ProjectUnavailableException from '@/exception/project-unavailable-exception'
 import RetentionExceededException from '@/exception/retention-exceeded-exception'
@@ -58,8 +59,12 @@ export class ErrorFormatter {
       name: src.name || 'Error',
     }
 
-    // Why a shared report's link shows nothing, for the page that says so.
-    if (error instanceof SharedReportGoneException) {
+    // Why a shared report's link shows nothing, or why an email did not
+    // leave, for the page that says so.
+    if (
+      error instanceof SharedReportGoneException ||
+      error instanceof MailFailedException
+    ) {
       errorFormatted.reason = error.reason
     }
 

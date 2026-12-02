@@ -84,6 +84,9 @@ importers:
       moment-timezone:
         specifier: ^0.6.3
         version: 0.6.3
+      nodemailer:
+        specifier: ^10.6.2
+        version: 10.6.2
       openapi3-ts:
         specifier: ^3.2.0
         version: 3.2.0
@@ -8151,6 +8154,10 @@ packages:
 
   node-releases@2.0.36:
     resolution: {integrity: sha512-TdC8FSgHz8Mwtw9g5L4gR/Sh9XhSP/0DEkQxfEFXOpiul5IiHgHan2VhYYb6agDSfp4KuvltmGApc8HMgUrIkA==}
+
+  nodemailer@10.6.2:
+    resolution: {integrity: sha512-YZFYjE+wUnu1/lCmB/maoHrU2S1WEsHX+1+91CBX4YCEuvr+Gh/ZJ0GWlaaUJ0iMfzKwYEBXfOK4YO5QLEbRMw==}
+    engines: {node: '>=20.0.0'}
 
   normalize-package-data@6.0.2:
     resolution: {integrity: sha512-V6gygoYb/5EmNI+MEGrWkC+e6+Rr7mTmfHrxDbLzxQogBkgzo76rkok0Am6thgSF7Mv2nLOajAJj5vDJZEFn7g==}
@@ -19086,6 +19093,8 @@ snapshots:
   node-releases@2.0.27: {}
 
   node-releases@2.0.36: {}
+
+  nodemailer@10.6.2: {}
 
   normalize-package-data@6.0.2:
     dependencies:

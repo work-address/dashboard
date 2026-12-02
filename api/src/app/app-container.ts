@@ -32,6 +32,9 @@ import { Collaborators } from '@/service/collaborators'
 import { UserManager } from '@/service/user-manager'
 import { AdminUserManager } from '@/service/admin-user-manager'
 import { Mailer } from '@/service/mailer'
+import { IMailTransport } from '@/model/mail'
+import { SmtpTransport } from '@/service/smtp-transport'
+import { MailOutbox } from '@/test/fixture/mail-outbox'
 import { Faker } from '@/service/faker'
 import { Authenticator } from '@/service/auth/authenticator'
 import { ProjectRepository } from '@/repository/project-repository'
@@ -58,6 +61,14 @@ export class AppContainer {
 
   public static getContainer(): Container {
     return AppContainer.container
+  }
+
+  /**
+   * What takes mail off the server's hands: a mail server over SMTP, and in
+   * tests an outbox that sends nothing and keeps what it is handed.
+   */
+  public static mailTransport(env: string): new () => IMailTransport {
+    return env === 'test' ? MailOutbox : SmtpTransport
   }
 
   public static build(parameters: IConfigParameters, env: string) {
@@ -136,6 +147,10 @@ export class AppContainer {
     container.bind<TimeManager>('TimeManager').to(TimeManager)
     container.bind<InvoiceManager>('InvoiceManager').to(InvoiceManager)
     container.bind<Mailer>('Mailer').to(Mailer)
+    container
+      .bind<IMailTransport>('MailTransport')
+      .to(AppContainer.mailTransport(env))
+      .inSingletonScope()
     container.bind<ImageResizer>('ImageResizer').to(ImageResizer)
     container.bind<ProjectManager>('ProjectManager').to(ProjectManager)
     container.bind<InvoiceRecord>('InvoiceRecord').to(InvoiceRecord)
