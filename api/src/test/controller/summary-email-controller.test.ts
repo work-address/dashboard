@@ -1,14 +1,18 @@
 import { suite, test, timeout } from '@testdeck/mocha'
 import axios from 'axios'
 import { expect } from 'chai'
+import { randomUUID } from 'crypto'
 
 import { getDataSource } from '@/connector/data-source'
 import { Project } from '@/entity/project'
 import { User } from '@/entity/user'
 import { IMailSettings } from '@/model/config'
+import { ILogger } from '@/model/logging'
+import { SummaryKind } from '@/model/summary-email'
 import { EProjectState } from '@/model/project'
 import { runPromise } from '@/service/effect-bridge'
 import { SummaryEmailManager } from '@/service/summary-email-manager'
+import { SummaryLinks } from '@/service/summary-links'
 import { SummaryTestLimit } from '@/service/summary-test-limit'
 import { UserManager } from '@/service/user-manager'
 import { BaseControllerTest } from '@/test/controller/base-controller.test'
@@ -62,12 +66,15 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
     await super.after()
   }
 
-  private client(user?: User) {
+  private client(user?: User, headers: Record<string, string> = {}) {
     return axios.create({
       baseURL: `${this.url}/api`,
-      headers: user
-        ? { Authorization: this.authenticator.getTokens(user).accessToken }
-        : {},
+      headers: {
+        ...(user
+          ? { Authorization: this.authenticator.getTokens(user).accessToken }
+          : {}),
+        ...headers,
+      },
       validateStatus: () => true,
     })
   }
@@ -739,5 +746,222 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
     expect(
       (await this.save(owner, { kinds: ['daily', 'monthly'] })).status,
     ).to.equal(409)
+  }
+
+  /** The secret of the link a summary of this kind carries for an account. */
+  private unsubscribeToken(user: User, kind: SummaryKind = 'daily') {
+    return this.container
+      .get<SummaryLinks>('SummaryLinks')
+      .unsubscribeToken(user.id, kind)
+  }
+
+  /** An owner with these kinds ticked. */
+  private async subscriber(kinds: SummaryKind[] = ['daily', 'weekly']) {
+    const owner = await this.googleAccount()
+
+    await this.project(owner, 'Website redesign')
+    expect((await this.save(owner, { kinds })).status).to.equal(200)
+
+    return owner
+  }
+
+  private async ticks(user: User) {
+    return (await this.state(user)).kinds
+      .filter(({ ticked }: { ticked: boolean }) => ticked)
+      .map(({ kind }: { kind: string }) => kind)
+  }
+
+  /** "Unsubscribe": one click, without signing in, for one kind. */
+  @test()
+  @timeout(10000)
+  async aSummarysLinkSwitchesOffItsOneKindWithoutASignIn() {
+    const owner = await this.subscriber()
+    const other = await this.subscriber()
+    const token = this.unsubscribeToken(owner)
+
+    // Nobody is signed in: the page sends the link on as it is.
+    const off = await this.client().post('/summary-emails/unsubscribe', {
+      token,
+    })
+
+    expect(off.status).to.equal(200)
+    expect(off.data).to.deep.equal({ kind: 'daily' })
+    // That one kind, for that one account.
+    expect(await this.ticks(owner)).to.deep.equal(['weekly'])
+    expect(await this.ticks(other)).to.deep.equal(['daily', 'weekly'])
+
+    // Followed again, as from a forwarded copy, it says the same and
+    // changes nothing more; a stale or foreign session beside it is not
+    // read, and is never answered with 401.
+    const sessions: Record<string, string>[] = [
+      {},
+      { Authorization: 'Bearer not-a-session' },
+    ]
+
+    for (const headers of sessions) {
+      const again = await this.client(undefined, headers).post(
+        '/summary-emails/unsubscribe',
+        { token },
+      )
+
+      expect(again.status).to.equal(200)
+      expect(again.data).to.deep.equal({ kind: 'daily' })
+    }
+    expect(await this.ticks(owner)).to.deep.equal(['weekly'])
+
+    // It can only switch off: the owner ticks it again on the tab.
+    await this.save(owner, { kinds: ['daily', 'weekly'] })
+    expect(await this.ticks(owner)).to.deep.equal(['daily', 'weekly'])
+  }
+
+  /** The `List-Unsubscribe` header's address, as a mail app posts to it. */
+  @test()
+  @timeout(10000)
+  async aMailAppsOwnButtonSwitchesTheKindOffWithOnePost() {
+    const owner = await this.subscriber()
+    const token = this.unsubscribeToken(owner, 'weekly')
+    const address = `/summary-emails/unsubscribe/${token}`
+
+    // A scanner that fetches the address finds nothing and changes nothing.
+    for (const method of ['get', 'head'] as const) {
+      const fetched = await this.client().request({ method, url: address })
+
+      expect(fetched.status, method).to.be.oneOf([404, 405])
+    }
+    expect(await this.ticks(owner)).to.deep.equal(['daily', 'weekly'])
+
+    const off = await this.client().post(
+      address,
+      'List-Unsubscribe=One-Click',
+      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } },
+    )
+
+    expect(off.status).to.equal(200)
+    expect(off.data).to.deep.equal({ kind: 'weekly' })
+    expect(await this.ticks(owner)).to.deep.equal(['daily'])
+
+    // A mail app may send the same as a form with parts, or nothing.
+    const daily = `/summary-emails/unsubscribe/${this.unsubscribeToken(owner)}`
+
+    expect((await this.client().post(daily)).status).to.equal(200)
+    expect(await this.ticks(owner)).to.deep.equal([])
+  }
+
+  @test()
+  @timeout(10000)
+  async onlyALinkThisServerWroteSwitchesAnythingOff() {
+    const owner = await this.subscriber()
+    const token = this.unsubscribeToken(owner)
+    const follow = (body: unknown) =>
+      this.client().post('/summary-emails/unsubscribe', body)
+
+    for (const wrong of [
+      // One letter off, another kind's letter, and no link at all.
+      token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A'),
+      token.slice(0, 22) + 'w' + token.slice(23),
+      'not-a-link',
+      // A link for an account that is gone.
+      this.container
+        .get<SummaryLinks>('SummaryLinks')
+        .unsubscribeToken(randomUUID(), 'daily'),
+    ]) {
+      const refused = await follow({ token: wrong })
+
+      expect(refused.status, wrong).to.equal(404)
+      expect(
+        (await this.client().post(`/summary-emails/unsubscribe/${wrong}`))
+          .status,
+        wrong,
+      ).to.equal(404)
+    }
+
+    for (const body of [{}, { token: 5 }, { token, kind: 'weekly' }]) {
+      expect((await follow(body)).status, JSON.stringify(body)).to.equal(400)
+    }
+
+    expect(await this.ticks(owner)).to.deep.equal(['daily', 'weekly'])
+  }
+
+  @test()
+  @timeout(10000)
+  async aLinksSecretStaysOutOfTheRequestLog() {
+    const owner = await this.subscriber()
+    const daily = this.unsubscribeToken(owner)
+    const weekly = this.unsubscribeToken(owner, 'weekly')
+    const logger = this.container.get<ILogger>('ILogger')
+    const { info, warn, error } = logger
+    const logged: unknown[] = []
+    const keep = (...entry: unknown[]) => {
+      logged.push(entry)
+    }
+
+    logger.info = keep
+    logger.warn = keep
+    logger.error = keep
+
+    try {
+      await this.client().post('/summary-emails/unsubscribe', { token: daily })
+      await this.client().post(
+        `/summary-emails/unsubscribe/${weekly}?from=mail`,
+      )
+      // Refused ones too.
+      await this.client().post('/summary-emails/unsubscribe', {
+        token: `${daily}x`,
+        more: daily,
+      })
+      await this.client().get(`/summary-emails/unsubscribe/${weekly}`)
+      // The line is written once the response has gone out.
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    } finally {
+      logger.info = info
+      logger.warn = warn
+      logger.error = error
+    }
+
+    const all = JSON.stringify(logged)
+
+    expect(all).to.include(
+      '/api/summary-emails/unsubscribe/[REDACTED]?from=mail',
+    )
+    expect(all).to.not.include(daily)
+    expect(all).to.not.include(weekly)
+    expect(all).to.not.include(owner.address)
+  }
+
+  @test()
+  @timeout(20000)
+  async oneAddressFollowsOnlySoManyLinksAtOnce() {
+    const from = (address: string) =>
+      this.client(undefined, { 'X-Forwarded-For': address }).post(
+        '/summary-emails/unsubscribe',
+        { token: 'not-a-link' },
+      )
+    const answers = await Promise.all(
+      Array.from({ length: 80 }, () => from('203.0.113.88')),
+    )
+    const refused = answers.filter((answer) => answer.status === 429)
+
+    expect(refused.length).to.be.greaterThan(0)
+    expect(answers.filter((answer) => answer.status === 404)).to.have.length(
+      80 - refused.length,
+    )
+    expect(refused[0].headers['retry-after']).to.equal('1')
+    // Another address is not held back by it.
+    expect((await from('203.0.113.89')).status).to.equal(404)
+  }
+
+  /** A test email is no subscription. */
+  @test()
+  @timeout(10000)
+  async aTestEmailCarriesNoUnsubscribeLinkOrHeader() {
+    const owner = await this.subscriber()
+
+    expect((await this.sendTest(owner)).status).to.equal(204)
+
+    const [mail] = this.outbox.sent
+
+    expect(mail.raw.toLowerCase()).to.not.include('list-unsubscribe')
+    expect(mail.raw).to.not.include('/unsubscribe')
+    expect(mail.text).to.not.include('Stop the')
   }
 }

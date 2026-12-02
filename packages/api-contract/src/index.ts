@@ -1958,6 +1958,25 @@ export const CONTRACT_SCENARIOS: ContractScenario[] = [
     status: 401,
   },
   {
+    name: 'an unsubscribe link nobody wrote switches nothing off',
+    as: 'anyone',
+    request: () => ({
+      method: 'post',
+      path: '/summary-emails/unsubscribe',
+      body: { token: 'not-a-link' },
+    }),
+    status: 404,
+  },
+  {
+    name: 'a session beside an unsubscribe link changes nothing',
+    as: 'googleOwner',
+    request: () => ({
+      method: 'post',
+      path: '/summary-emails/unsubscribe/not-a-link',
+    }),
+    status: 404,
+  },
+  {
     name: 'a test email is in one of the dashboard’s languages',
     as: 'googleOwner',
     request: () => summaryTest({ language: 'fr' }),

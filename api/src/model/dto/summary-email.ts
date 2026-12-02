@@ -118,3 +118,14 @@ export class SummaryTestDto {
   /** The language the dashboard is showing. */
   @IsIn(SUMMARY_LANGUAGES) language: SummaryLanguage
 }
+
+/** A link from a summary email, as its page sends it on. */
+export class SummaryLinkDto {
+  /** The link's secret: what follows the `#` in its address. */
+  @IsString() @MaxLength(128) token: string
+}
+
+/** What a summary's unsubscribe link switched off. */
+export class SummaryUnsubscribedDto {
+  @IsIn(SUMMARY_KINDS) kind: SummaryKind
+}

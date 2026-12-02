@@ -90,6 +90,12 @@ export interface ISummaryEmailInput {
    * owner's Settings, or the owner asked for a test.
    */
   sentBecause: 'ticked' | 'test'
+  /**
+   * The page that switches this kind off without a sign-in. Every summary
+   * that is sent because it is ticked has one; a test is no subscription
+   * and has none.
+   */
+  unsubscribeUrl?: string
 }
 
 /** A line of the breakdown under a project: a person, or one of their agents. */
@@ -118,7 +124,8 @@ interface ISummaryView {
   dashboard: { label: string; url: string }
   notes: string[]
   footer: string
-  settings: { label: string; url: string }
+  /** The links under the footer, in order: stop this kind, then Settings. */
+  links: { label: string; url: string }[]
 }
 
 /**
@@ -146,6 +153,7 @@ export class SummaryEmail {
   private static view(input: ISummaryEmailInput): ISummaryView {
     const { kind, figures, period, language, readAt, publicUrl, sentBecause } =
       input
+    const { unsubscribeUrl } = input
     const wording = SummaryWording.of(language)
     const time = (seconds: number) => SummaryWording.duration(seconds, language)
     const title = wording.title[kind]
@@ -212,10 +220,15 @@ export class SummaryEmail {
         sentBecause === 'test'
           ? wording.testNote
           : SummaryWording.fill(wording.tickedNote, { title }),
-      settings: {
-        label: wording.emailSettings,
-        url: `${publicUrl}/settings?tab=emails`,
-      },
+      links: [
+        ...(unsubscribeUrl
+          ? [{ label: wording.stop[kind], url: unsubscribeUrl }]
+          : []),
+        {
+          label: wording.emailSettings,
+          url: `${publicUrl}/settings?tab=emails`,
+        },
+      ],
     }
   }
 
@@ -270,8 +283,7 @@ export class SummaryEmail {
       ...view.notes,
       '',
       view.footer,
-      view.settings.label,
-      view.settings.url,
+      ...view.links.flatMap(({ label, url }) => [label, url]),
       '',
     ].join('\n')
   }
@@ -381,7 +393,12 @@ export class SummaryEmail {
             [
               `<tr><td class="wa-muted" style="${FACE}padding:16px 0 0 0;font-size:12px;line-height:18px;color:${COLOR.muted};">`,
               `${esc(view.footer)}<br>`,
-              `<a class="wa-link" href="${esc(view.settings.url)}" style="color:${COLOR.blue};text-decoration:underline;">${esc(view.settings.label)}</a>`,
+              view.links
+                .map(
+                  ({ label, url }) =>
+                    `<a class="wa-link" href="${esc(url)}" style="color:${COLOR.blue};text-decoration:underline;">${esc(label)}</a>`,
+                )
+                .join(' &nbsp;&middot;&nbsp; '),
               '</td></tr>',
             ].join('\n'),
           ],

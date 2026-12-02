@@ -483,6 +483,91 @@ export class SummaryEmailTest {
     expect(month('zh')).to.deep.equal(['每月摘要：2026年11月', '2026年11月'])
   }
 
+  /** "Unsubscribe": every summary ends with a link that stops that kind. */
+  @test()
+  aTickedSummaryEndsWithALinkThatStopsItsKind() {
+    const unsubscribeUrl = 'https://app.address.work/unsubscribe#a-links-secret'
+    const daily = SummaryEmail.of({
+      ...DAILY,
+      sentBecause: 'ticked',
+      unsubscribeUrl,
+    })
+
+    expect(daily.text.split('\n').slice(-6)).to.deep.equal([
+      'You get this because “Daily summary” is ticked in your Work Address settings.',
+      'Stop the daily summary',
+      unsubscribeUrl,
+      'Email settings',
+      'https://app.address.work/settings?tab=emails',
+      '',
+    ])
+    expect(daily.html).to.include(`<a class="wa-link" href="${unsubscribeUrl}"`)
+    expect(SummaryEmailTest.visible(daily.html)).to.include(
+      'Stop the daily summary',
+    )
+
+    // The link stops the kind the email is, and says so.
+    const stop = (kind: 'weekly' | 'monthly') =>
+      SummaryEmail.of({
+        ...DAILY,
+        kind,
+        period: { ...TUESDAY, firstDay: '2026-11-01', lastDay: '2026-11-30' },
+        sentBecause: 'ticked',
+        unsubscribeUrl,
+      }).text
+
+    expect(stop('weekly')).to.include('\nStop the weekly summary\n')
+    expect(stop('monthly')).to.include('\nStop the monthly summary\n')
+  }
+
+  @test()
+  aTestEmailIsNoSubscriptionAndCarriesNoSuchLink() {
+    const test = SummaryEmail.of(DAILY)
+
+    expect(test.text).to.not.include('Stop the')
+    expect(test.text).to.not.include('unsubscribe')
+    expect(test.html).to.not.include('unsubscribe')
+  }
+
+  @test()
+  everyLanguageSaysWhichSummaryTheLinkStops() {
+    const stops = (language: SummaryLanguage) =>
+      SUMMARY_KINDS.map((kind) => {
+        const lines = SummaryEmail.of({
+          ...DAILY,
+          kind,
+          language,
+          sentBecause: 'ticked',
+          unsubscribeUrl: 'https://app.address.work/unsubscribe#secret',
+        }).text.split('\n')
+
+        return lines[
+          lines.indexOf('https://app.address.work/unsubscribe#secret') - 1
+        ]
+      })
+
+    expect(stops('es')).to.deep.equal([
+      'Dejar de recibir el resumen diario',
+      'Dejar de recibir el resumen semanal',
+      'Dejar de recibir el resumen mensual',
+    ])
+    expect(stops('ja')).to.deep.equal([
+      '日次サマリーを停止する',
+      '週次サマリーを停止する',
+      '月次サマリーを停止する',
+    ])
+    expect(stops('ru')).to.deep.equal([
+      'Отключить ежедневную сводку',
+      'Отключить еженедельную сводку',
+      'Отключить ежемесячную сводку',
+    ])
+    expect(stops('zh')).to.deep.equal([
+      '停止发送每日摘要',
+      '停止发送每周摘要',
+      '停止发送每月摘要',
+    ])
+  }
+
   /** The dashboard's five languages; the email is in the one it was showing. */
   @test()
   theOtherFourLanguagesSayTheSame() {

@@ -12,6 +12,10 @@ describe('RecordingPrivacy', () => {
       '/api/agent-tracking/credentials',
       '/api/user/settings',
       '/api/report/public/a-links-secret',
+      '/api/summary-emails/unsubscribe',
+      '/api/summary-emails/unsubscribe/a-links-secret',
+      '/api/summary-emails/confirmation',
+      '/api/summary-emails/confirmation/confirm',
     ]) {
       for (const spelling of [
         path,
@@ -35,6 +39,34 @@ describe('RecordingPrivacy', () => {
       ),
     ).to.equal(true)
     expect(RecordingPrivacy.ingest('/api/agent-tracking/credentials')).to.equal(
+      false,
+    )
+  })
+
+  it('keeps the secret of a summary email’s link out of a logged URL', () => {
+    const secret = 'Zm9vYmFyLWZvb2Jhci1mb29iYXItZm9vYmFyLWZvb2Jhcg'
+
+    expect(
+      RecordingPrivacy.loggedUrl(`/api/summary-emails/unsubscribe/${secret}`),
+    ).to.equal('/api/summary-emails/unsubscribe/[REDACTED]')
+    expect(
+      RecordingPrivacy.loggedUrl(
+        `https://example.test/API/Summary-Emails/Unsubscribe/${secret}?from=gmail`,
+      ),
+    ).to.equal(
+      'https://example.test/API/Summary-Emails/Unsubscribe/[REDACTED]?from=gmail',
+    )
+    // The account's own routes carry no secret.
+    for (const url of [
+      '/api/summary-emails',
+      '/api/summary-emails/test',
+      '/api/summary-emails/unsubscribe',
+    ]) {
+      expect(RecordingPrivacy.loggedUrl(url)).to.equal(url)
+    }
+    // And they stay in error reports, where the links' routes do not.
+    expect(RecordingPrivacy.sensitive('/api/summary-emails')).to.equal(false)
+    expect(RecordingPrivacy.sensitive('/api/summary-emails/test')).to.equal(
       false,
     )
   })

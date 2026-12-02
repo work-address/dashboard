@@ -47,6 +47,8 @@ export interface ISummaryWording {
   testNote: string
   /** Why a ticked summary came: `{{title}}` is the checkbox's label. */
   tickedNote: string
+  /** The link that stops each kind, said as what it does. */
+  stop: Record<SummaryKind, string>
   emailSettings: string
   /** An agent that is off its person's list: the dashboard's `agents.charts.unnamed`. */
   removedAgent: string
@@ -85,6 +87,11 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
       'This is a test email. You asked for it with “Send a test email” in your Work Address settings.',
     tickedNote:
       'You get this because “{{title}}” is ticked in your Work Address settings.',
+    stop: {
+      daily: 'Stop the daily summary',
+      weekly: 'Stop the weekly summary',
+      monthly: 'Stop the monthly summary',
+    },
     emailSettings: 'Email settings',
     removedAgent: 'Removed agent',
   },
@@ -120,6 +127,11 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
       'Este es un correo de prueba. Lo pediste con «Enviar un correo de prueba» en tus ajustes de Work Address.',
     tickedNote:
       'Recibes este correo porque «{{title}}» está marcado en tus ajustes de Work Address.',
+    stop: {
+      daily: 'Dejar de recibir el resumen diario',
+      weekly: 'Dejar de recibir el resumen semanal',
+      monthly: 'Dejar de recibir el resumen mensual',
+    },
     emailSettings: 'Ajustes de correo',
     removedAgent: 'Agente eliminado',
   },
@@ -156,6 +168,11 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
       'これはテストメールです。Work Address の設定で「テストメールを送信」を押したため送信されました。',
     tickedNote:
       'Work Address の設定で「{{title}}」にチェックが入っているため、このメールをお送りしています。',
+    stop: {
+      daily: '日次サマリーを停止する',
+      weekly: '週次サマリーを停止する',
+      monthly: '月次サマリーを停止する',
+    },
     emailSettings: 'メール設定',
     removedAgent: '削除されたエージェント',
   },
@@ -191,6 +208,11 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
       'Это тестовое письмо. Вы запросили его кнопкой «Отправить тестовое письмо» в настройках Work Address.',
     tickedNote:
       'Вы получаете это письмо, потому что в настройках Work Address отмечена «{{title}}».',
+    stop: {
+      daily: 'Отключить ежедневную сводку',
+      weekly: 'Отключить еженедельную сводку',
+      monthly: 'Отключить ежемесячную сводку',
+    },
     emailSettings: 'Настройки писем',
     removedAgent: 'Удалённый агент',
   },
@@ -226,6 +248,11 @@ const WORDING: Record<SummaryLanguage, ISummaryWording> = {
       '这是一封测试邮件。你在 Work Address 设置中点击了“发送测试邮件”。',
     tickedNote:
       '你收到这封邮件，是因为在 Work Address 设置中勾选了“{{title}}”。',
+    stop: {
+      daily: '停止发送每日摘要',
+      weekly: '停止发送每周摘要',
+      monthly: '停止发送每月摘要',
+    },
     emailSettings: '邮件设置',
     removedAgent: '已移除的智能体',
   },

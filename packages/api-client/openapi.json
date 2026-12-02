@@ -1362,6 +1362,34 @@
           "language"
         ]
       },
+      "SummaryLinkDto": {
+        "properties": {
+          "token": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ]
+      },
+      "SummaryUnsubscribedDto": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ]
+      },
       "AuthForgotPasswordDto": {
         "properties": {
           "emailOrPhone": {
@@ -4112,6 +4140,72 @@
             "bearerAuth": []
           }
         ]
+      }
+    },
+    "/api/summary-emails/unsubscribe": {
+      "post": {
+        "operationId": "SummaryEmailController.unsubscribe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SummaryLinkDto"
+              }
+            }
+          },
+          "description": "",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryUnsubscribedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Switch off the one kind of summary a summary email's unsubscribe link names, for the account it names. No sign-in. 404 for anything that is not such a link",
+        "tags": [
+          "Summary Email"
+        ],
+        "security": []
+      }
+    },
+    "/api/summary-emails/unsubscribe/{token}": {
+      "post": {
+        "operationId": "SummaryEmailController.unsubscribeOneClick",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "pattern": "[^\\/#\\?]+?",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryUnsubscribedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The same, as a mail app's own Unsubscribe button asks for it: a POST to the address in the email's List-Unsubscribe header",
+        "tags": [
+          "Summary Email"
+        ],
+        "security": []
       }
     },
     "/api/help/openApi": {

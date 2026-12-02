@@ -13,6 +13,7 @@ import { Mailer } from '@/service/mailer'
 import { Plan } from '@/service/plan'
 import { SummaryEmail } from '@/service/summary-email'
 import { SummaryFigures } from '@/service/summary-figures'
+import { SummaryLinks } from '@/service/summary-links'
 import { SummaryPeriod } from '@/service/summary-period'
 import { ISummaryDue, SummarySchedule } from '@/service/summary-schedule'
 
@@ -65,6 +66,7 @@ export class SummarySender {
   @inject('SummaryEmailRecordRepository')
   protected records: SummaryEmailRecordRepository
   @inject('SummaryFigures') protected figures: SummaryFigures
+  @inject('SummaryLinks') protected links: SummaryLinks
   @inject('UserRepository') protected users: UserRepository
 
   /**
@@ -223,13 +225,19 @@ export class SummarySender {
       return 'nothing'
     }
 
+    const token = this.links.unsubscribeToken(owner.id, kind)
+
     await this.mailer.send({
       kind: `summary-${kind}`,
       to: owner.address,
-      // The same for every attempt at this summary, so a second copy of one
-      // that did leave can be dropped by the mail service.
       headers: {
+        // The same for every attempt at this summary, so a second copy of
+        // one that did leave can be dropped by the mail service.
         'Resend-Idempotency-Key': `summary-${kind}-${owner.id}-${period.firstDay}`,
+        // A mail app's own Unsubscribe button: one POST there switches
+        // this kind off (RFC 8058).
+        'List-Unsubscribe': `<${SummaryLinks.unsubscribeOneClick(mail.publicUrl, token)}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
       },
       ...SummaryEmail.of({
         kind,
@@ -239,6 +247,7 @@ export class SummarySender {
         readAt: now,
         publicUrl: mail.publicUrl,
         sentBecause: 'ticked',
+        unsubscribeUrl: SummaryLinks.unsubscribePage(mail.publicUrl, token),
       }),
     })
     await this.records.record(owner.id, kind, period, 'sent', now)

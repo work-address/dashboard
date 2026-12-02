@@ -13,6 +13,7 @@ import { SharedReportLimit } from '@/service/shared-report-limit'
 import { SharedReportManager } from '@/service/shared-report-manager'
 import { SummaryEmailManager } from '@/service/summary-email-manager'
 import { SummaryFigures } from '@/service/summary-figures'
+import { SummaryLinks } from '@/service/summary-links'
 import { SummarySender } from '@/service/summary-sender'
 import { SummaryEmailRecordRepository } from '@/repository/summary-email-record-repository'
 import { SummaryTestLimit } from '@/service/summary-test-limit'
@@ -112,6 +113,13 @@ export class AppContainer {
       .to(UserSettingsManager)
 
     container.bind<SummaryFigures>('SummaryFigures').to(SummaryFigures)
+    container.bind<SummaryLinks>('SummaryLinks').to(SummaryLinks)
+    // One allowance per address for the links that need no sign-in, apart
+    // from the shared reports' own.
+    container
+      .bind<SharedReportLimit>('SummaryLinkLimit')
+      .to(SharedReportLimit)
+      .inSingletonScope()
     container
       .bind<SummaryEmailManager>('SummaryEmailManager')
       .to(SummaryEmailManager)

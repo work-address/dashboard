@@ -150,10 +150,14 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
         'The Dashboard has anything recorded since.',
         '',
         'You get this because “Daily summary” is ticked in your Work Address settings.',
-        'Email settings',
-        'https://app.example.com/settings?tab=emails',
+        'Stop the daily summary',
       ].join('\n'),
     )
+    expect(mail.text.split('\n').slice(-3)).to.deep.equal([
+      'Email settings',
+      'https://app.example.com/settings?tab=emails',
+      '',
+    ])
     expect(mail.text).to.not.include('test email')
     expect(mail.html).to.include(
       'You get this because “Daily summary” is ticked in your Work Address settings.',
@@ -786,5 +790,67 @@ export class SummarySenderTest extends AbstractDatabaseIntegration {
     expect(this.outbox.sent[0].subject).to.equal(
       'Monthly summary: December 2026',
     )
+  }
+
+  /** "Unsubscribe": the link and the two headers every summary carries. */
+  @test()
+  @timeout(10000)
+  async everySummaryCarriesTheLinkAndTheHeadersThatStopItsKind() {
+    const { owner, project } = await this.owner(
+      '2026-11-09T00:00:00Z',
+      'Asia/Tokyo',
+      'en',
+      ['daily', 'weekly'],
+    )
+
+    await this.track(project, owner, '2026-11-10T03:00:00Z')
+    await this.sender.run(at('2026-11-10T23:00:00Z'))
+
+    const [mail] = this.outbox.sent
+    // A long header is folded onto a second line on its way out.
+    const raw = mail.raw.split(/\r?\n[ \t]+/).join(' ')
+    const link = /https:\/\/app\.example\.com\/unsubscribe#([\w-]+)/.exec(
+      mail.text,
+    )
+    const header = /^List-Unsubscribe: <(\S+)>\r?$/im.exec(raw)
+
+    expect(mail.subject).to.equal('Daily summary: Tuesday, November 10')
+    expect(link, 'the link in the text').to.not.equal(null)
+    expect(header, 'the header').to.not.equal(null)
+
+    const token = link![1]
+
+    expect(mail.text).to.include(
+      [
+        'Stop the daily summary',
+        `https://app.example.com/unsubscribe#${token}`,
+      ].join('\n'),
+    )
+    expect(mail.html).to.include(
+      `href="https://app.example.com/unsubscribe#${token}"`,
+    )
+    expect(header![1]).to.equal(
+      `https://app.example.com/api/summary-emails/unsubscribe/${token}`,
+    )
+    expect(raw).to.match(
+      /^List-Unsubscribe-Post: List-Unsubscribe=One-Click\r?$/im,
+    )
+
+    // Followed, it stops the daily and leaves the weekly.
+    expect(await this.summaries.unsubscribe(token)).to.deep.equal({
+      kind: 'daily',
+    })
+    await this.track(project, owner, '2026-11-11T03:00:00Z')
+    this.outbox.clear()
+    await this.sender.run(at('2026-11-11T23:00:00Z'))
+    expect(this.outbox.sent).to.have.length(0)
+
+    // Monday the 16th: the weekly still comes, with a link of its own.
+    await this.sender.run(at('2026-11-15T23:00:00Z'))
+    expect(this.outbox.sent.map((sent) => sent.subject)).to.deep.equal([
+      'Weekly summary: November 9 to 15',
+    ])
+    expect(this.outbox.sent[0].text).to.include('Stop the weekly summary')
+    expect(this.outbox.sent[0].text).to.not.include(token)
   }
 }

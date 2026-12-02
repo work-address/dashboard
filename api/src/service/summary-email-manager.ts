@@ -1,5 +1,5 @@
 import { inject, injectable } from 'inversify'
-import { BadRequestError } from 'routing-controllers'
+import { BadRequestError, NotFoundError } from 'routing-controllers'
 
 import { User } from '@/entity/user'
 import SummaryEmailUnavailableException from '@/exception/summary-email-unavailable-exception'
@@ -21,6 +21,7 @@ import { Mailer } from '@/service/mailer'
 import { Plan } from '@/service/plan'
 import { SummaryEmail } from '@/service/summary-email'
 import { SummaryFigures } from '@/service/summary-figures'
+import { SummaryLinks } from '@/service/summary-links'
 import { SummaryPeriod } from '@/service/summary-period'
 import { SummarySchedule } from '@/service/summary-schedule'
 import { SummaryTestLimit } from '@/service/summary-test-limit'
@@ -44,6 +45,7 @@ export class SummaryEmailManager {
   protected records: SummaryEmailRecordRepository
   @inject('UserRepository') protected users: UserRepository
   @inject('SummaryFigures') protected figures: SummaryFigures
+  @inject('SummaryLinks') protected links: SummaryLinks
   @inject('SummaryTestLimit') protected limit: SummaryTestLimit
   @inject('parameters') protected parameters: IConfigParameters
 
@@ -125,6 +127,33 @@ export class SummaryEmailManager {
       .update(user.id, { summaryEmails: user.summaryEmails })
 
     return this.state(user)
+  }
+
+  /**
+   * Switches one kind off for the account a summary's link names
+   * ("Unsubscribe"). The link is all it takes: no session is read. It can
+   * only switch off, so a forwarded email can do no more than that, and
+   * following it twice changes nothing more. 404 for anything that is not
+   * such a link, and for an account that is gone.
+   */
+  public async unsubscribe(token: string): Promise<{ kind: SummaryKind }> {
+    const link = this.links.readUnsubscribe(token)
+    const user = link
+      ? await this.users.getRepo().findOneBy({ id: link.userId })
+      : null
+
+    if (!link || !user) throw new NotFoundError('This link is not known')
+
+    const since = { ...user.summaryEmails?.since }
+
+    if (since[link.kind]) {
+      delete since[link.kind]
+      await this.users
+        .getRepo()
+        .update(user.id, { summaryEmails: { ...user.summaryEmails, since } })
+    }
+
+    return { kind: link.kind }
   }
 
   /**
