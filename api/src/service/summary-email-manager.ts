@@ -4,9 +4,10 @@ import { BadRequestError } from 'routing-controllers'
 import { User } from '@/entity/user'
 import SummaryEmailUnavailableException from '@/exception/summary-email-unavailable-exception'
 import { IConfigParameters } from '@/model/config'
-import { SummaryTestDto } from '@/model/dto/summary-email'
-import { ISummaryEmailState } from '@/model/summary-email'
+import { SummarySettingsDto, SummaryTestDto } from '@/model/dto/summary-email'
+import { ISummaryEmailState, SUMMARY_KINDS } from '@/model/summary-email'
 import { ProjectRepository } from '@/repository/project-repository'
+import { UserRepository } from '@/repository/user-repository'
 import { AccountAddress } from '@/service/account-address'
 import { runPromise } from '@/service/effect-bridge'
 import { Mailer } from '@/service/mailer'
@@ -25,6 +26,7 @@ import { SummaryTestLimit } from '@/service/summary-test-limit'
 export class SummaryEmailManager {
   @inject('Mailer') protected mailer: Mailer
   @inject('ProjectRepository') protected projects: ProjectRepository
+  @inject('UserRepository') protected users: UserRepository
   @inject('SummaryFigures') protected figures: SummaryFigures
   @inject('SummaryTestLimit') protected limit: SummaryTestLimit
   @inject('parameters') protected parameters: IConfigParameters
@@ -41,6 +43,62 @@ export class SummaryEmailManager {
    * nothing confirms yet, so for now it gets no summary.
    */
   public async state(user: User): Promise<ISummaryEmailState> {
+    const settings = user.summaryEmails ?? {}
+
+    return {
+      ...(await this.recipient(user)),
+      timeZone: settings.timeZone ?? null,
+      kinds: SUMMARY_KINDS.map((kind) => ({
+        kind,
+        ticked: Boolean(settings.since?.[kind]),
+        lastSentAt: null,
+        latest: null,
+      })),
+    }
+  }
+
+  /**
+   * Saves the tab: which kinds are ticked, the time zone, and the language
+   * the dashboard was showing, which summaries are then written in. A kind
+   * is ticked only where a summary can be sent, so a tick always means mail
+   * will come; one that is already ticked stays, with the moment it was
+   * ticked, whatever has changed since.
+   */
+  public async save(
+    user: User,
+    settings: SummarySettingsDto,
+    now = new Date(),
+  ): Promise<ISummaryEmailState> {
+    if (!SummaryPeriod.isTimeZone(settings.timeZone)) {
+      throw new BadRequestError('Invalid timezone')
+    }
+
+    const before = user.summaryEmails?.since ?? {}
+    const added = settings.kinds.filter((kind) => !before[kind])
+    const { blockedBy } = await this.recipient(user)
+
+    if (added.length && blockedBy) {
+      throw new SummaryEmailUnavailableException(blockedBy)
+    }
+
+    user.summaryEmails = {
+      since: Object.fromEntries(
+        settings.kinds.map((kind) => [kind, before[kind] ?? now.toISOString()]),
+      ),
+      timeZone: settings.timeZone,
+      language: settings.language,
+    }
+    await this.users
+      .getRepo()
+      .update(user.id, { summaryEmails: user.summaryEmails })
+
+    return this.state(user)
+  }
+
+  /** Where the account's summaries go, and what stands in the way of one. */
+  private async recipient(
+    user: User,
+  ): Promise<Pick<ISummaryEmailState, 'email' | 'blockedBy'>> {
     const email = user.contactEmail
 
     if (!this.mailer.isSetUp()) return { email, blockedBy: 'mail-not-set-up' }
@@ -71,7 +129,7 @@ export class SummaryEmailManager {
       throw new BadRequestError('Invalid timezone')
     }
 
-    const { email, blockedBy } = await this.state(user)
+    const { email, blockedBy } = await this.recipient(user)
 
     if (blockedBy || !email) {
       throw new SummaryEmailUnavailableException(blockedBy ?? 'no-email')

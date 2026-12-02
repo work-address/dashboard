@@ -86,6 +86,53 @@ export const SUMMARY_EMAIL_BLOCKS = [
 
 export type SummaryEmailBlock = (typeof SUMMARY_EMAIL_BLOCKS)[number]
 
+/**
+ * The kinds of summary an owner can tick. The weekly and the monthly are not
+ * sent yet.
+ */
+export const SUMMARY_KINDS = ['daily'] as const
+
+export type SummaryKind = (typeof SUMMARY_KINDS)[number]
+
+/**
+ * What an account has chosen on the Email summaries tab. Kept with the
+ * account and shown to nobody else.
+ */
+export interface ISummarySettings {
+  /**
+   * When each ticked kind was ticked, as an ISO instant; a kind that is
+   * absent is unticked. A summary that was already due at that moment is
+   * not sent.
+   */
+  since?: Partial<Record<SummaryKind, string>>
+  /** The time zone the owner's days and their 8:00 are told in. */
+  timeZone?: string
+  /** The language the dashboard was showing when the tab was last saved. */
+  language?: SummaryLanguage
+}
+
+/**
+ * What became of one summary: it was sent, nothing was tracked in its period
+ * so none was, or it could not be delivered while it was still due.
+ */
+export const SUMMARY_OUTCOMES = ['sent', 'nothing', 'missed'] as const
+
+export type SummaryOutcome = (typeof SUMMARY_OUTCOMES)[number]
+
+/** One kind of summary on the tab: its tick, and what was last sent. */
+export interface ISummaryKindState {
+  kind: SummaryKind
+  ticked: boolean
+  /** When the last one was sent, as an ISO instant. */
+  lastSentAt: string | null
+  /** What became of the latest period this account had a summary due for. */
+  latest: {
+    firstDay: string
+    lastDay: string
+    outcome: SummaryOutcome
+  } | null
+}
+
 /** What the Settings tab shows of summary emails for an account. */
 export interface ISummaryEmailState {
   /**
@@ -95,4 +142,7 @@ export interface ISummaryEmailState {
   email: string | null
   /** Null when a summary can be sent to the account. */
   blockedBy: SummaryEmailBlock | null
+  /** Null until the tab is first saved: the field then shows the browser's. */
+  timeZone: string | null
+  kinds: ISummaryKindState[]
 }

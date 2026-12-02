@@ -7,6 +7,7 @@ import {
   JsonController,
   OnUndefined,
   Post,
+  Put,
   Res,
 } from 'routing-controllers'
 
@@ -14,7 +15,11 @@ import { App } from '@/app/app'
 import { CurrentUser } from '@/decorator/current-user'
 import { OpenAPIExtended } from '@/decorator/openapi/openapi-extended'
 import { User } from '@/entity/user'
-import { SummaryEmailStateDto, SummaryTestDto } from '@/model/dto/summary-email'
+import {
+  SummaryEmailStateDto,
+  SummarySettingsDto,
+  SummaryTestDto,
+} from '@/model/dto/summary-email'
 import { EUserRole } from '@/model/user'
 import { SummaryEmailManager } from '@/service/summary-email-manager'
 
@@ -42,6 +47,22 @@ export class SummaryEmailController {
   })
   state(@CurrentUser() user: User): Promise<SummaryEmailStateDto> {
     return this.summaries.state(user)
+  }
+
+  @Authorized([EUserRole.ROLE_USER])
+  @Put()
+  @OpenAPIExtended({
+    summary:
+      "Save the caller's Email summaries tab: the kinds that are ticked, the time zone, and the language summaries are written in",
+    operation: bearer,
+    body: { schema: SummarySettingsDto },
+    response: { schema: SummaryEmailStateDto },
+  })
+  save(
+    @CurrentUser() user: User,
+    @Body(strict) settings: SummarySettingsDto,
+  ): Promise<SummaryEmailStateDto> {
+    return this.summaries.save(user, settings)
   }
 
   @Authorized([EUserRole.ROLE_USER])

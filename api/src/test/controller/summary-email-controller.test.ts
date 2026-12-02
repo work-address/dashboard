@@ -159,22 +159,22 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
     await this.project(withoutEmail, 'Docs')
 
     // A Google account's address is the email Google verified.
-    expect(await this.state(owner)).to.deep.equal({
+    expect(await this.state(owner)).to.include({
       email: owner.address,
       blockedBy: null,
     })
     // Summaries cover projects you own.
-    expect(await this.state(newcomer)).to.deep.equal({
+    expect(await this.state(newcomer)).to.include({
       email: newcomer.address,
       blockedBy: 'no-project',
     })
     // A wallet account's email is the profile's, once it is confirmed, which
     // nothing can do yet.
-    expect(await this.state(withEmail)).to.deep.equal({
+    expect(await this.state(withEmail)).to.include({
       email: 'ana@example.com',
       blockedBy: 'email-not-confirmed',
     })
-    expect(await this.state(withoutEmail)).to.deep.equal({
+    expect(await this.state(withoutEmail)).to.include({
       email: null,
       blockedBy: 'no-email',
     })
@@ -359,6 +359,174 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
       reason: 'EAUTH',
     })
     expect(this.outbox.sent).to.have.length(0)
+  }
+
+  private save(user: User, body: object = {}) {
+    return this.client(user).put('/summary-emails', {
+      kinds: ['daily'],
+      timeZone: 'Europe/Lisbon',
+      language: 'en',
+      ...body,
+    })
+  }
+
+  private async stored(user: User) {
+    const { summaryEmails } = await getDataSource()
+      .getRepository(User)
+      .findOneByOrFail({ id: user.id })
+
+    return summaryEmails
+  }
+
+  /** "At the start": every checkbox is unticked, and no time zone is kept. */
+  @test()
+  @timeout(10000)
+  async nothingIsTickedUntilTheOwnerSavesTheTab() {
+    const owner = await this.googleAccount()
+
+    await this.project(owner, 'Website redesign')
+
+    expect(await this.state(owner)).to.deep.equal({
+      email: owner.address,
+      blockedBy: null,
+      timeZone: null,
+      kinds: [{ kind: 'daily', ticked: false, lastSentAt: null, latest: null }],
+    })
+    expect(await this.stored(owner)).to.deep.equal({})
+  }
+
+  @test()
+  @timeout(10000)
+  async theTabSavesItsTicksItsTimeZoneAndTheLanguageItWasIn() {
+    const owner = await this.googleAccount()
+
+    await this.project(owner, 'Website redesign')
+
+    const before = Date.now()
+    const saved = await this.save(owner, {
+      timeZone: 'Asia/Tokyo',
+      language: 'ja',
+    })
+
+    expect(saved.status).to.equal(200)
+    expect(saved.data).to.deep.equal({
+      email: owner.address,
+      blockedBy: null,
+      timeZone: 'Asia/Tokyo',
+      kinds: [{ kind: 'daily', ticked: true, lastSentAt: null, latest: null }],
+    })
+    expect(await this.state(owner)).to.deep.equal(saved.data)
+
+    const first = await this.stored(owner)
+
+    expect(first).to.include({ timeZone: 'Asia/Tokyo', language: 'ja' })
+    // When it was ticked is kept: a summary due before then is not sent.
+    expect(Date.parse(first.since!.daily!)).to.be.within(before, Date.now())
+
+    // Saving again with the tick as it was keeps the moment it was ticked.
+    await this.save(owner, { timeZone: 'Europe/Lisbon', language: 'ru' })
+
+    const second = await this.stored(owner)
+
+    expect(second).to.deep.equal({
+      since: first.since,
+      timeZone: 'Europe/Lisbon',
+      language: 'ru',
+    })
+
+    // Unticked is unticked, and a later tick is a new one.
+    const cleared = await this.save(owner, { kinds: [] })
+
+    expect(cleared.data.kinds).to.deep.equal([
+      { kind: 'daily', ticked: false, lastSentAt: null, latest: null },
+    ])
+    expect((await this.stored(owner)).since).to.deep.equal({})
+
+    await this.save(owner)
+    expect(Date.parse((await this.stored(owner)).since!.daily!)).to.be.at.least(
+      Date.parse(first.since!.daily!),
+    )
+  }
+
+  /** A tick always means mail will come. */
+  @test()
+  @timeout(10000)
+  async aSummaryIsTickedOnlyWhereOneCanBeSent() {
+    const newcomer = await this.googleAccount()
+    const withEmail = await this.walletAccount('ana@example.com')
+
+    await this.project(withEmail, 'Mobile app')
+
+    for (const [account, reason] of [
+      [newcomer, 'no-project'],
+      [withEmail, 'email-not-confirmed'],
+    ] as const) {
+      const refused = await this.save(account)
+
+      expect(refused.status).to.equal(409)
+      expect(refused.data.reason).to.equal(reason)
+      expect(await this.stored(account)).to.deep.equal({})
+
+      // The time zone can be kept all the same.
+      const kept = await this.save(account, {
+        kinds: [],
+        timeZone: 'Asia/Tokyo',
+      })
+
+      expect(kept.status).to.equal(200)
+      expect(kept.data).to.include({
+        timeZone: 'Asia/Tokyo',
+        blockedBy: reason,
+      })
+    }
+
+    // A tick made while one could be sent stays when that changes: the
+    // owner unticks it, nothing else does.
+    const owner = await this.googleAccount()
+    const project = await this.project(owner, 'Website redesign')
+
+    await this.save(owner)
+    await getDataSource().getRepository(Project).softDelete({ id: project.id })
+
+    const resaved = await this.save(owner, { timeZone: 'Asia/Tokyo' })
+
+    expect(resaved.status).to.equal(200)
+    expect(resaved.data.kinds[0]).to.include({ kind: 'daily', ticked: true })
+  }
+
+  @test()
+  @timeout(10000)
+  async theTabSavesOnlyWhatItCanMean() {
+    const owner = await this.googleAccount()
+
+    await this.project(owner, 'Website redesign')
+
+    for (const body of [
+      { timeZone: 'Atlantis/Nowhere' },
+      { timeZone: '+09:00' },
+      { timeZone: '' },
+      { language: 'fr' },
+      { kinds: ['hourly'] },
+      { kinds: ['daily', 'daily'] },
+      { kinds: 'daily' },
+      { kinds: undefined },
+      { email: 'someone-else@example.com' },
+    ]) {
+      const { status } = await this.save(owner, body)
+
+      expect(status, JSON.stringify(body)).to.equal(400)
+    }
+
+    expect(await this.stored(owner)).to.deep.equal({})
+    expect(
+      (
+        await this.client().put('/summary-emails', {
+          kinds: [],
+          timeZone: 'UTC',
+          language: 'en',
+        })
+      ).status,
+    ).to.equal(401)
   }
 
   @test()

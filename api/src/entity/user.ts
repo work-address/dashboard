@@ -40,6 +40,10 @@ export class User extends AbstractBaseEntity implements IUser {
   @Column('jsonb', { default: () => "'[]'::jsonb" })
   personalRedactionRules: import('@/model/dto/user-settings').RedactionRuleDto[]
 
+  /** What the account chose on the Email summaries tab. Never returned as is. */
+  @Column('jsonb', { default: () => "'{}'::jsonb" })
+  summaryEmails: import('@/model/summary-email').ISummarySettings
+
   // An EVM address for a wallet account, the Google email for a Google account.
   @Expose({ groups: ['search', 'register'] })
   @Column('text', { unique: true })

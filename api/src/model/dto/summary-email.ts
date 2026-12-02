@@ -1,13 +1,70 @@
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator'
+import { Type } from 'class-transformer'
+import {
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator'
 import { JSONSchema } from 'class-validator-jsonschema'
 
 import {
   ISummaryEmailState,
+  ISummaryKindState,
   SUMMARY_EMAIL_BLOCKS,
+  SUMMARY_KINDS,
   SUMMARY_LANGUAGES,
+  SUMMARY_OUTCOMES,
   SummaryEmailBlock,
+  SummaryKind,
   SummaryLanguage,
+  SummaryOutcome,
 } from '@/model/summary-email'
+
+/** What became of the latest period a summary was due for. */
+export class SummaryLatestDto {
+  /** `YYYY-MM-DD`, on the owner's calendar. */
+  @IsString() firstDay: string
+  /** `YYYY-MM-DD`, included. */
+  @IsString() lastDay: string
+  @IsIn(SUMMARY_OUTCOMES) outcome: SummaryOutcome
+}
+
+/** One kind of summary: whether it is ticked, and what was last sent. */
+export class SummaryKindStateDto implements ISummaryKindState {
+  @IsIn(SUMMARY_KINDS) kind: SummaryKind
+  @IsBoolean() ticked: boolean
+
+  /** When the last one was sent, as an ISO instant; null when none was. */
+  @IsOptional()
+  @IsString()
+  @JSONSchema({ type: 'string', nullable: true })
+  lastSentAt: string | null
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SummaryLatestDto)
+  @JSONSchema({ nullable: true })
+  latest: SummaryLatestDto | null
+}
+
+/** What the Email summaries tab saves. */
+export class SummarySettingsDto {
+  /** The kinds that are ticked; any other kind is unticked. */
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(SUMMARY_KINDS, { each: true })
+  kinds: SummaryKind[]
+
+  /** A time zone by its standard name, such as `Europe/Lisbon`. */
+  @IsString() @MaxLength(64) timeZone: string
+
+  /** The language the dashboard is showing: summaries are written in it. */
+  @IsIn(SUMMARY_LANGUAGES) language: SummaryLanguage
+}
 
 /** What the Settings tab shows of summary emails for the caller. */
 export class SummaryEmailStateDto implements ISummaryEmailState {
@@ -26,6 +83,17 @@ export class SummaryEmailStateDto implements ISummaryEmailState {
     enum: [...SUMMARY_EMAIL_BLOCKS, null],
   })
   blockedBy: SummaryEmailBlock | null
+
+  /** The time zone summaries are told in; null until the tab is first saved. */
+  @IsOptional()
+  @IsString()
+  @JSONSchema({ type: 'string', nullable: true })
+  timeZone: string | null
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SummaryKindStateDto)
+  kinds: SummaryKindStateDto[]
 }
 
 /** What "Send a test email" asks for. */
