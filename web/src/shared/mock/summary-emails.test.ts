@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { handlers } from './handlers'
 import { DEMO_ACCESS_TOKEN } from './session'
 import { demoDb, resetDemoDbForTests } from './store'
+import { saveSummaryEmails, summaryEmailState } from './summary-emails'
 
 const server = setupServer(...handlers)
 
@@ -38,6 +39,14 @@ const sendTest = (fields: Record<string, unknown> = {}) =>
     timeZone: 'Europe/Lisbon',
     language: 'en',
     ...fields,
+  })
+
+/** The tab saved with these kinds ticked. */
+const saveKinds = (kinds: string[]) =>
+  call('put', '/summary-emails', {
+    kinds,
+    timeZone: 'Asia/Tokyo',
+    language: 'en',
   })
 
 const me = () => {
@@ -161,22 +170,97 @@ describe('summary emails in the demo', () => {
     expect((await sendTest({ language: 'ja' })).status).toBe(204)
   })
 
-  it('opens with the daily ticked and one sent this morning, as sample state', async () => {
+  it('opens with the daily and the weekly ticked and sent, as sample state', async () => {
     const { timeZone, kinds } = await state()
+    const [daily, weekly, monthly] = kinds
 
     expect(timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
-    expect(kinds).toHaveLength(1)
-    expect(kinds[0]).toMatchObject({ kind: 'daily', ticked: true })
-    expect(kinds[0].latest.outcome).toBe('sent')
-    expect(kinds[0].latest.firstDay).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    expect(kinds[0].latest.lastDay).toBe(kinds[0].latest.firstDay)
+    expect(kinds.map((kind: { kind: string }) => kind.kind)).toEqual([
+      'daily',
+      'weekly',
+      'monthly',
+    ])
+    expect(daily).toMatchObject({ kind: 'daily', ticked: true })
+    expect(daily.latest.outcome).toBe('sent')
+    expect(daily.latest.firstDay).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(daily.latest.lastDay).toBe(daily.latest.firstDay)
     // Sent at 8:00 the morning after that day, which is in the last day.
-    expect(Date.now() - Date.parse(kinds[0].lastSentAt)).toBeGreaterThanOrEqual(
-      0,
-    )
-    expect(Date.now() - Date.parse(kinds[0].lastSentAt)).toBeLessThan(
+    expect(Date.now() - Date.parse(daily.lastSentAt)).toBeGreaterThanOrEqual(0)
+    expect(Date.now() - Date.parse(daily.lastSentAt)).toBeLessThan(
       25 * 3_600_000,
     )
+
+    // The weekly went on the last Monday, about the seven days before it.
+    expect(weekly).toMatchObject({ ticked: true, blockedBy: null })
+    expect(weekly.latest.outcome).toBe('sent')
+    expect(new Date(`${weekly.latest.firstDay}T00:00:00Z`).getUTCDay()).toBe(1)
+    expect(new Date(`${weekly.latest.lastDay}T00:00:00Z`).getUTCDay()).toBe(0)
+    expect(
+      Date.parse(`${weekly.latest.lastDay}T00:00:00Z`) -
+        Date.parse(`${weekly.latest.firstDay}T00:00:00Z`),
+    ).toBe(6 * 86_400_000)
+    expect(Date.now() - Date.parse(weekly.lastSentAt)).toBeLessThan(
+      8 * 86_400_000,
+    )
+
+    expect(monthly).toMatchObject({ ticked: false, lastSentAt: null })
+  })
+
+  it('reads a monthly as sent on the 1st, about the month before', async () => {
+    me().premium = true
+
+    // Ticked in mid-November; it is the morning of 3 December in Lisbon.
+    const saved = saveSummaryEmails(
+      demoDb(),
+      me(),
+      { kinds: ['monthly'], timeZone: 'Europe/Lisbon', language: 'en' },
+      Date.parse('2026-11-15T12:00:00Z'),
+    )
+    const [, , monthly] = summaryEmailState(
+      demoDb(),
+      saved,
+      Date.parse('2026-12-03T09:00:00Z'),
+    ).kinds
+
+    expect(monthly).toEqual({
+      kind: 'monthly',
+      ticked: true,
+      blockedBy: null,
+      lastSentAt: '2026-12-01T08:00:00.000Z',
+      latest: {
+        firstDay: '2026-11-01',
+        lastDay: '2026-11-30',
+        outcome: 'sent',
+      },
+    })
+  })
+
+  it('lets the monthly be ticked only on a plan that keeps a month', async () => {
+    const monthly = async () => (await state()).kinds[2]
+
+    me().premium = false
+    expect(await monthly()).toMatchObject({ blockedBy: 'needs-premium' })
+
+    const refused = await saveKinds(['daily', 'weekly', 'monthly'])
+
+    expect(refused.status).toBe(409)
+    expect(refused.body.reason).toBe('needs-premium')
+    // Daily and weekly work on every plan.
+    expect((await saveKinds(['daily', 'weekly'])).status).toBe(200)
+
+    me().premium = true
+    expect((await saveKinds(['daily', 'weekly', 'monthly'])).status).toBe(200)
+
+    // The tick survives the plan's end, and nothing reads as sent.
+    me().premium = false
+    expect((await saveKinds(['daily', 'weekly', 'monthly'])).status).toBe(200)
+    expect(await monthly()).toEqual({
+      kind: 'monthly',
+      ticked: true,
+      blockedBy: 'needs-premium',
+      lastSentAt: null,
+      latest: null,
+    })
   })
 
   it('saves the tab, and a new tick has nothing sent yet', async () => {
@@ -195,13 +279,23 @@ describe('summary emails in the demo', () => {
       email: me().email,
       blockedBy: null,
       timeZone: 'Asia/Tokyo',
-      kinds: [{ kind: 'daily', ticked: false, lastSentAt: null, latest: null }],
+      kinds: ['daily', 'weekly', 'monthly'].map((kind) => ({
+        kind,
+        ticked: false,
+        blockedBy: null,
+        lastSentAt: null,
+        latest: null,
+      })),
     })
 
     // Ticked now: its first summary is the next one due.
-    expect((await save()).body.kinds).toEqual([
-      { kind: 'daily', ticked: true, lastSentAt: null, latest: null },
-    ])
+    expect((await save()).body.kinds[0]).toEqual({
+      kind: 'daily',
+      ticked: true,
+      blockedBy: null,
+      lastSentAt: null,
+      latest: null,
+    })
     expect(await state()).toMatchObject({ timeZone: 'Asia/Tokyo' })
     expect(me().summaryEmails).toMatchObject({ language: 'ja' })
 
@@ -218,26 +312,19 @@ describe('summary emails in the demo', () => {
   })
 
   it('ticks a summary only where one can be sent, and keeps one that is ticked', async () => {
-    const save = (kinds: string[]) =>
-      call('put', '/summary-emails', {
-        kinds,
-        timeZone: 'Asia/Tokyo',
-        language: 'en',
-      })
-
-    await save([])
+    await saveKinds([])
     await call('put', '/user', { email: 'new@example.com' })
 
-    const refused = await save(['daily'])
+    const refused = await saveKinds(['daily'])
 
     expect(refused.status).toBe(409)
     expect(refused.body.reason).toBe('email-not-confirmed')
-    expect((await save([])).status).toBe(200)
+    expect((await saveKinds([])).status).toBe(200)
 
     // One ticked while the email was confirmed stays through such a change.
     resetDemoDbForTests()
     await call('put', '/user', { email: 'other@example.com' })
-    expect((await save(['daily'])).body.kinds[0].ticked).toBe(true)
+    expect((await saveKinds(['daily'])).body.kinds[0].ticked).toBe(true)
   })
 
   it('answers five test emails in any 24 hours', async () => {

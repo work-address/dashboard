@@ -14,8 +14,11 @@ export type SummaryEmailBlock =
   | 'no-email'
   | 'email-not-confirmed'
 
-/** The kinds of summary an owner can tick. Weekly and monthly are to come. */
-export const SUMMARY_KINDS = ['daily'] as const
+/**
+ * The kinds of summary an owner can tick: yesterday, the week from Monday
+ * to Sunday, and the calendar month before.
+ */
+export const SUMMARY_KINDS = ['daily', 'weekly', 'monthly'] as const
 
 export type SummaryKind = (typeof SUMMARY_KINDS)[number]
 
@@ -23,17 +26,23 @@ export type SummaryKind = (typeof SUMMARY_KINDS)[number]
 export type SummaryKindState = {
   kind: SummaryKind
   ticked: boolean
+  /**
+   * Why this kind alone cannot be ticked, or is not sent while it is: the
+   * monthly needs a plan that keeps a month. Null when nothing does.
+   */
+  blockedBy: 'needs-premium' | null
   /** When the last one was sent, as an ISO instant. */
   lastSentAt: string | null
   /**
    * What became of the latest period a summary was due for: it was sent,
-   * nothing was tracked so none was, or it could not be delivered. The days
-   * are the owner's, `yyyy-MM-dd`, both included.
+   * nothing was tracked so none was, it could not be delivered, or it was
+   * held back because the plan did not keep its period. The days are the
+   * owner's, `yyyy-MM-dd`, both included.
    */
   latest: {
     firstDay: string
     lastDay: string
-    outcome: 'sent' | 'nothing' | 'missed'
+    outcome: 'sent' | 'nothing' | 'missed' | 'held'
   } | null
 }
 

@@ -6,6 +6,7 @@ import {
   getSummaryBlockText,
   getSummaryForm,
   getSummaryLeaveTime,
+  getSummaryPeriodText,
   getSummaryStatus,
   getSummaryStatusText,
   getSummaryTestFailed,
@@ -16,7 +17,23 @@ import {
   toggleSummaryKind,
 } from './summary-email'
 
-import type { SummaryEmailState } from '@/entities/summary-email'
+import type { SummaryEmailState, SummaryKind } from '@/entities/summary-email'
+
+import en from '@/shared/i18n/locales/en.json'
+import es from '@/shared/i18n/locales/es.json'
+import ja from '@/shared/i18n/locales/ja.json'
+import ru from '@/shared/i18n/locales/ru.json'
+import zh from '@/shared/i18n/locales/zh.json'
+
+/** The dashboard's words in a language, with their places filled. */
+const wordsOf =
+  (locale: Record<string, string>) =>
+  (key: string, values: Record<string, string | number> = {}) =>
+    Object.entries(values).reduce(
+      (text, [name, value]) => text.split(`{{${name}}}`).join(String(value)),
+      locale[key] ?? key,
+    )
+const english = wordsOf(en)
 
 describe('what "Send a test email" asks for', () => {
   it('names the language the dashboard is showing, as one of its five', () => {
@@ -119,18 +136,30 @@ describe('why no summary can be sent', () => {
   })
 })
 
+const kindState = (
+  kind: SummaryKind,
+  fields: Partial<SummaryEmailState['kinds'][number]> = {},
+): SummaryEmailState['kinds'][number] => ({
+  kind,
+  ticked: false,
+  blockedBy: null,
+  lastSentAt: null,
+  latest: null,
+  ...fields,
+})
+
 const tab = (fields: Partial<SummaryEmailState> = {}): SummaryEmailState => ({
   email: 'ana@example.com',
   blockedBy: null,
   timeZone: null,
-  kinds: [{ kind: 'daily', ticked: false, lastSentAt: null, latest: null }],
+  kinds: [kindState('daily')],
   ...fields,
 })
 
 const ticked = (fields: Partial<SummaryEmailState> = {}) =>
   tab({
     timeZone: 'Europe/Lisbon',
-    kinds: [{ kind: 'daily', ticked: true, lastSentAt: null, latest: null }],
+    kinds: [kindState('daily', { ticked: true })],
     ...fields,
   })
 
@@ -190,6 +219,26 @@ describe('what the tab shows and saves', () => {
       true,
     )
   })
+
+  it('shows the monthly disabled on a plan that keeps less than a month', () => {
+    const free = (monthlyTicked: boolean) =>
+      tab({
+        kinds: [
+          kindState('daily'),
+          kindState('weekly'),
+          kindState('monthly', {
+            ticked: monthlyTicked,
+            blockedBy: 'needs-premium',
+          }),
+        ],
+      })
+
+    expect(canTickSummary(free(false), 'daily')).toBe(true)
+    expect(canTickSummary(free(false), 'weekly')).toBe(true)
+    expect(canTickSummary(free(false), 'monthly')).toBe(false)
+    // A tick from before the plan ended stays, and shows disabled too.
+    expect(canTickSummary(free(true), 'monthly')).toBe(false)
+  })
 })
 
 describe('the time zone field', () => {
@@ -230,20 +279,18 @@ describe('the time zone field', () => {
 })
 
 describe('the status lines', () => {
-  const daily = (
-    fields: Partial<SummaryEmailState['kinds'][number]>,
-  ): SummaryEmailState['kinds'][number] => ({
-    kind: 'daily',
-    ticked: true,
-    lastSentAt: null,
-    latest: null,
-    ...fields,
-  })
-  const latest = (outcome: 'sent' | 'nothing' | 'missed') => ({
+  const daily = (fields: Partial<SummaryEmailState['kinds'][number]>) =>
+    kindState('daily', { ticked: true, ...fields })
+  const latest = (outcome: 'sent' | 'nothing' | 'missed' | 'held') => ({
     firstDay: '2026-12-01',
     lastDay: '2026-12-01',
     outcome,
   })
+  const tuesday = {
+    kind: 'daily',
+    firstDay: '2026-12-01',
+    lastDay: '2026-12-01',
+  }
 
   it('say nothing before a summary was ever due', () => {
     expect(getSummaryStatus(daily({}))).toEqual([])
@@ -262,7 +309,7 @@ describe('the status lines', () => {
 
   it('say that a period with nothing tracked sent nothing, and what went before', () => {
     expect(getSummaryStatus(daily({ latest: latest('nothing') }))).toEqual([
-      { what: 'nothing', firstDay: '2026-12-01', lastDay: '2026-12-01' },
+      { what: 'nothing', ...tuesday },
     ])
     expect(
       getSummaryStatus(
@@ -272,15 +319,32 @@ describe('the status lines', () => {
         }),
       ),
     ).toEqual([
-      { what: 'nothing', firstDay: '2026-12-01', lastDay: '2026-12-01' },
+      { what: 'nothing', ...tuesday },
       { what: 'sent', at: '2026-11-30T08:00:00.000Z' },
     ])
   })
 
   it('say that a summary was not delivered', () => {
     expect(getSummaryStatus(daily({ latest: latest('missed') }))).toEqual([
-      { what: 'missed', firstDay: '2026-12-01', lastDay: '2026-12-01' },
+      { what: 'missed', ...tuesday },
     ])
+  })
+
+  it('leave one the plan held back to the reason beside its checkbox', () => {
+    expect(
+      getSummaryStatus(
+        kindState('monthly', {
+          ticked: true,
+          blockedBy: 'needs-premium',
+          lastSentAt: '2026-11-01T08:00:00.000Z',
+          latest: {
+            firstDay: '2026-11-01',
+            lastDay: '2026-11-30',
+            outcome: 'held',
+          },
+        }),
+      ),
+    ).toEqual([{ what: 'sent', at: '2026-11-01T08:00:00.000Z' }])
   })
 })
 
@@ -291,6 +355,7 @@ describe('the status lines’ words', () => {
         { what: 'sent', at: '2026-12-02T08:00:00.000Z' },
         'en',
         'Europe/Lisbon',
+        english,
       ),
     ).toEqual({
       key: 'summaryEmails.status.sent',
@@ -302,29 +367,38 @@ describe('the status lines’ words', () => {
         { what: 'sent', at: '2026-12-02T23:30:00.000Z' },
         'en',
         'Asia/Tokyo',
+        english,
       ).values,
     ).toEqual({ date: 'December 3' })
   })
 
   it('name the period that had no email, whatever zone the reader is in', () => {
+    const day = {
+      kind: 'daily',
+      firstDay: '2026-12-01',
+      lastDay: '2026-12-01',
+    } as const
+
     expect(
       getSummaryStatusText(
-        { what: 'nothing', firstDay: '2026-12-01', lastDay: '2026-12-01' },
+        { what: 'nothing', ...day },
         'en',
         'America/Los_Angeles',
+        english,
       ),
     ).toEqual({
-      key: 'summaryEmails.status.nothing',
+      key: 'summaryEmails.status.nothingDaily',
       values: { period: 'December 1' },
     })
     expect(
       getSummaryStatusText(
-        { what: 'missed', firstDay: '2026-12-01', lastDay: '2026-12-01' },
+        { what: 'missed', ...day },
         'en',
         'Asia/Tokyo',
+        english,
       ),
     ).toEqual({
-      key: 'summaryEmails.status.missed',
+      key: 'summaryEmails.status.missedDaily',
       values: { period: 'December 1' },
     })
   })
@@ -332,25 +406,100 @@ describe('the status lines’ words', () => {
   it('write the month in words in each language', () => {
     const sent = { what: 'sent', at: '2026-12-02T08:00:00.000Z' } as const
 
-    expect(getSummaryStatusText(sent, 'ru', 'UTC').values).toEqual({
+    expect(getSummaryStatusText(sent, 'ru', 'UTC', english).values).toEqual({
       date: '2 декабря',
     })
-    expect(getSummaryStatusText(sent, 'es', 'UTC').values).toEqual({
+    expect(getSummaryStatusText(sent, 'es', 'UTC', english).values).toEqual({
       date: '2 de diciembre',
     })
-    expect(getSummaryStatusText(sent, 'ja', 'UTC').values).toEqual({
+    expect(getSummaryStatusText(sent, 'ja', 'UTC', english).values).toEqual({
       date: '12月2日',
     })
   })
 
-  it('write a period of several days as one span', () => {
+  /** The whole line, as the tab shows it. */
+  const line = (
+    what: 'nothing' | 'missed',
+    kind: SummaryKind,
+    firstDay: string,
+    lastDay: string,
+    language = 'en',
+    locale: Record<string, string> = en,
+  ) => {
+    const words = wordsOf(locale)
+    const { key, values } = getSummaryStatusText(
+      { what, kind, firstDay, lastDay },
+      language,
+      'UTC',
+      words,
+    )
+
+    return words(key, values)
+  }
+
+  it('read as the record’s sample for a week', () => {
+    expect(line('nothing', 'weekly', '2026-11-23', '2026-11-29')).toBe(
+      'Nothing tracked November 23 to 29, so nothing was sent',
+    )
+    expect(line('missed', 'weekly', '2026-11-30', '2026-12-06')).toBe(
+      "The summary for November 30 to December 6 wasn't delivered",
+    )
+  })
+
+  it('word a day and a month as English does', () => {
+    expect(line('nothing', 'daily', '2026-12-01', '2026-12-01')).toBe(
+      'Nothing tracked on December 1, so nothing was sent',
+    )
+    expect(line('nothing', 'monthly', '2026-11-01', '2026-11-30')).toBe(
+      'Nothing tracked in November 2026, so nothing was sent',
+    )
+    expect(line('missed', 'monthly', '2026-11-01', '2026-11-30')).toBe(
+      "The summary for November 2026 wasn't delivered",
+    )
+  })
+
+  it('word a day, a week and a month in the other four languages', () => {
+    const three = (language: string, locale: Record<string, string>) => [
+      line('nothing', 'daily', '2026-12-01', '2026-12-01', language, locale),
+      line('nothing', 'weekly', '2026-11-23', '2026-11-29', language, locale),
+      line('missed', 'monthly', '2026-11-01', '2026-11-30', language, locale),
+    ]
+
+    expect(three('es', es)).toEqual([
+      'Sin tiempo registrado el 1 de diciembre, así que no se envió nada',
+      'Sin tiempo registrado del 23 al 29 de noviembre, así que no se envió nada',
+      'El resumen de noviembre de 2026 no se entregó',
+    ])
+    expect(three('ru', ru)).toEqual([
+      'За 1 декабря время не учитывалось, поэтому ничего не отправлено',
+      'За 23–29 ноября время не учитывалось, поэтому ничего не отправлено',
+      'Сводку за ноябрь 2026 г. не удалось доставить',
+    ])
+    expect(three('ja', ja)).toEqual([
+      '12月1日は記録された時間がなかったため、送信されませんでした',
+      '11月23日～29日は記録された時間がなかったため、送信されませんでした',
+      '2026年11月のサマリーは配信されませんでした',
+    ])
+    expect(three('zh', zh)).toEqual([
+      '12月1日没有记录时间，因此没有发送',
+      '11月23日至29日没有记录时间，因此没有发送',
+      '2026年11月的摘要未能送达',
+    ])
+  })
+
+  it('write a week over a month’s end with both months', () => {
     expect(
-      getSummaryStatusText(
-        { what: 'nothing', firstDay: '2026-11-23', lastDay: '2026-11-29' },
-        'en',
-        'UTC',
-      ).values?.period.replaceAll(/\s/g, ' '),
-    ).toBe('November 23 – 29')
+      getSummaryPeriodText('weekly', '2026-11-30', '2026-12-06', 'en', english),
+    ).toBe('November 30 to December 6')
+    expect(
+      getSummaryPeriodText(
+        'weekly',
+        '2026-11-30',
+        '2026-12-06',
+        'ru',
+        wordsOf(ru),
+      ),
+    ).toBe('30 ноября – 6 декабря')
   })
 })
 

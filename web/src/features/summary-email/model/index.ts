@@ -4,6 +4,7 @@ export {
   getSummaryBlockText,
   getSummaryForm,
   getSummaryLeaveTime,
+  getSummaryPeriodText,
   getSummaryStatus,
   getSummaryStatusText,
   getSummaryTestFailed,
@@ -17,6 +18,7 @@ export {
   type SummaryForm,
   type SummaryMessage,
   type SummaryStatus,
+  type SummaryWords,
 } from './summary-email'
 export {
   $summaryEdits,

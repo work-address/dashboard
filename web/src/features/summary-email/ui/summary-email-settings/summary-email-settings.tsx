@@ -27,8 +27,10 @@ import {
 } from '../../model'
 
 import {
+  billingUrl,
   Button,
   Checkbox,
+  FREE_RETENTION_DAYS,
   LoadFailure,
   SectionTitle,
   Select,
@@ -92,7 +94,7 @@ export const SummaryEmailSettings = () => {
     .map((kindState) => ({
       kind: kindState.kind,
       lines: getSummaryStatus(kindState).map((status) =>
-        getSummaryStatusText(status, i18n.language, storedTimeZone),
+        getSummaryStatusText(status, i18n.language, storedTimeZone, t),
       ),
     }))
     .filter(({ lines }) => lines.length > 0)
@@ -125,7 +127,7 @@ export const SummaryEmailSettings = () => {
             </Facts>
           )}
           <Kinds>
-            {(state?.kinds ?? []).map(({ kind }) => {
+            {(state?.kinds ?? []).map(({ kind, blockedBy }) => {
               const id = `summary-emails-${kind}`
 
               return (
@@ -145,6 +147,22 @@ export const SummaryEmailSettings = () => {
                   <KindHint id={`${id}-hint`}>
                     {t(`summaryEmails.kinds.${kind}.hint`)}
                   </KindHint>
+                  {blockedBy === 'needs-premium' && (
+                    <KindReason>
+                      {t('summaryEmails.kinds.needsPremium', {
+                        days: FREE_RETENTION_DAYS,
+                      })}{' '}
+                      {/* Billing lives on the marketing site, so this
+                          leaves the app. */}
+                      <a
+                        href={billingUrl(i18n.language)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {t('dashboard.premiumBanner.cta')}
+                      </a>
+                    </KindReason>
+                  )}
                 </Kind>
               )
             })}
@@ -304,6 +322,19 @@ const KindHint = styled.span`
 
   ${(p) => p.theme.breakpoints.down('md')} {
     grid-column: 2;
+  }
+`
+
+/* Why this kind alone is disabled, under its own line. */
+const KindReason = styled.p`
+  grid-column: 2 / -1;
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-meta-size);
+
+  & a {
+    color: var(--ui-blue);
+    text-decoration: underline;
   }
 `
 

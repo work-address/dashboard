@@ -21,6 +21,7 @@ const toSummaryEmailState = (
   kinds: state.kinds.map((kind) => ({
     kind: kind.kind,
     ticked: kind.ticked,
+    blockedBy: kind.blockedBy ?? null,
     lastSentAt: kind.lastSentAt ?? null,
     latest: kind.latest ?? null,
   })),

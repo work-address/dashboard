@@ -53,7 +53,7 @@ export type MockUser = {
    * its last test emails went out.
    */
   summaryEmails?: {
-    since?: { daily?: string }
+    since?: { daily?: string; weekly?: string; monthly?: string }
     timeZone?: string
     language?: string
     tests?: string[]
@@ -523,11 +523,12 @@ export function buildDb(settings: DemoSettings, now: number): Db {
     today,
   )
 
-  // Sample state for the Settings tab: the visitor's email is confirmed and
-  // the daily summary has been ticked for a week, in the browser's time zone.
+  // Sample state for the Settings tab: the visitor's email is confirmed, and
+  // the daily and the weekly summary were ticked ten days ago, in the
+  // browser's time zone, so a Monday has gone by since.
   me.confirmedEmail = me.email
   me.summaryEmails = {
-    since: { daily: iso(now - 7 * DAY_MS) },
+    since: { daily: iso(now - 10 * DAY_MS), weekly: iso(now - 10 * DAY_MS) },
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     language: 'en',
   }

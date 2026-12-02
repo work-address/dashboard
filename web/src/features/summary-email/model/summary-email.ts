@@ -107,9 +107,17 @@ export const toggleSummaryKind = (
 export const canTickSummary = (
   state: SummaryEmailState,
   kind: SummaryKind,
-): boolean =>
-  state.blockedBy === null ||
-  state.kinds.some((other) => other.kind === kind && other.ticked)
+): boolean => {
+  const own = state.kinds.find((other) => other.kind === kind)
+
+  // A kind its plan does not allow shows disabled, ticked or not: a tick
+  // from before the plan ended stays, and comes back to life with the plan.
+  if (!own || own.blockedBy !== null) {
+    return false
+  }
+
+  return state.blockedBy === null || own.ticked
+}
 
 /** `UTC+5:30`, `UTC-3`, `UTC+0`: how far a zone's clock is from UTC at a moment. */
 const offsetLabel = (timeZone: string, at: Date): string => {
@@ -159,13 +167,19 @@ export const getBrowserZoneHint = (
 /** One thing a status line says: a summary sent, or a period without one. */
 export type SummaryStatus =
   | { what: 'sent'; at: string }
-  | { what: 'nothing' | 'missed'; firstDay: string; lastDay: string }
+  | {
+      what: 'nothing' | 'missed'
+      kind: SummaryKind
+      firstDay: string
+      lastDay: string
+    }
 
 /**
  * What a kind's status line says: what became of the latest period, and
  * where that was no email, when the last one before it was sent.
  */
 export const getSummaryStatus = ({
+  kind,
   lastSentAt,
   latest,
 }: SummaryKindState): SummaryStatus[] => {
@@ -173,13 +187,15 @@ export const getSummaryStatus = ({
     ? [{ what: 'sent', at: lastSentAt }]
     : []
 
-  if (!latest || latest.outcome === 'sent') {
+  // One the plan held back has its reason beside the checkbox already.
+  if (!latest || latest.outcome === 'sent' || latest.outcome === 'held') {
     return sent
   }
 
   return [
     {
       what: latest.outcome,
+      kind,
       firstDay: latest.firstDay,
       lastDay: latest.lastDay,
     },
@@ -190,24 +206,75 @@ export const getSummaryStatus = ({
 /** A calendar day, as a moment a formatter set to UTC reads the same day from. */
 const dayAt = (day: string): Date => new Date(`${day}T00:00:00Z`)
 
+/** Fills a translation's `{{places}}`: the dashboard's `t`. */
+export type SummaryWords = (
+  key: string,
+  values?: Record<string, string | number>,
+) => string
+
+/**
+ * The days a summary of a kind covered, as its language writes them and as
+ * the email does: a daily's day, a weekly's two ends, a monthly's month
+ * with its year. The days are calendar days, the same in every time zone.
+ */
+export const getSummaryPeriodText = (
+  kind: SummaryKind,
+  firstDay: string,
+  lastDay: string,
+  language: string,
+  words: SummaryWords,
+): string => {
+  const on = (day: string, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' }).format(
+      dayAt(day),
+    )
+  const written = { month: 'long', day: 'numeric' } as const
+
+  if (kind === 'daily') {
+    return on(firstDay, written)
+  }
+  if (kind === 'monthly') {
+    return on(firstDay, { month: 'long', year: 'numeric' })
+  }
+
+  return words(
+    firstDay.slice(0, 7) === lastDay.slice(0, 7)
+      ? 'summaryEmails.period.weekInMonth'
+      : 'summaryEmails.period.weekOverMonths',
+    {
+      first: on(firstDay, written),
+      last: on(lastDay, written),
+      firstDay: Number(firstDay.slice(8)),
+      lastDay: Number(lastDay.slice(8)),
+    },
+  )
+}
+
+const KIND_KEYS = {
+  daily: 'Daily',
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+} as const
+
 /**
  * A status line's words. A day is written with its month in words, as the
  * email writes it: the day a summary was sent is the owner's own, in
- * `timeZone`, and a period's days are the calendar days it covered.
+ * `timeZone`. A period that had no email is worded by its kind, because a
+ * day, a week and a month take different words around them.
  */
 export const getSummaryStatusText = (
   status: SummaryStatus,
   language: string,
   timeZone: string,
+  words: SummaryWords,
 ): SummaryMessage => {
-  const written = { month: 'long', day: 'numeric' } as const
-
   if (status.what === 'sent') {
     return {
       key: 'summaryEmails.status.sent',
       values: {
         date: new Intl.DateTimeFormat(language, {
-          ...written,
+          month: 'long',
+          day: 'numeric',
           timeZone,
         }).format(new Date(status.at)),
       },
@@ -215,12 +282,15 @@ export const getSummaryStatusText = (
   }
 
   return {
-    key: `summaryEmails.status.${status.what}`,
+    key: `summaryEmails.status.${status.what}${KIND_KEYS[status.kind]}`,
     values: {
-      period: new Intl.DateTimeFormat(language, {
-        ...written,
-        timeZone: 'UTC',
-      }).formatRange(dayAt(status.firstDay), dayAt(status.lastDay)),
+      period: getSummaryPeriodText(
+        status.kind,
+        status.firstDay,
+        status.lastDay,
+        language,
+        words,
+      ),
     },
   }
 }

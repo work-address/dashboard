@@ -267,18 +267,19 @@ export type SharedReportCreateDto = {
 export type SummaryLatestDto = {
     firstDay: string;
     lastDay: string;
-    outcome: 'sent' | 'nothing' | 'missed';
+    outcome: 'sent' | 'nothing' | 'missed' | 'held';
 };
 
 export type SummaryKindStateDto = {
-    kind: 'daily';
+    kind: 'daily' | 'weekly' | 'monthly';
     ticked: boolean;
+    blockedBy?: 'needs-premium' | null;
     lastSentAt?: string | null;
     latest?: SummaryLatestDto;
 };
 
 export type SummarySettingsDto = {
-    kinds: Array<'daily'>;
+    kinds: Array<'daily' | 'weekly' | 'monthly'>;
     timeZone: string;
     language: 'en' | 'es' | 'ja' | 'ru' | 'zh';
 };

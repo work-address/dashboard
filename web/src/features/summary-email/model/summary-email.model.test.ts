@@ -64,7 +64,15 @@ const READY = {
   email: 'ana@example.com',
   blockedBy: null,
   timeZone: null,
-  kinds: [{ kind: 'daily', ticked: false, lastSentAt: null, latest: null }],
+  kinds: [
+    {
+      kind: 'daily',
+      ticked: false,
+      blockedBy: null,
+      lastSentAt: null,
+      latest: null,
+    },
+  ],
 }
 
 /** A tab that is open and has read its state. */
@@ -229,7 +237,7 @@ describe('saving the tab', () => {
   const TICKED = {
     ...READY,
     timeZone: 'Asia/Tokyo',
-    kinds: [{ kind: 'daily', ticked: true, lastSentAt: null, latest: null }],
+    kinds: [{ ...READY.kinds[0], ticked: true }],
   }
 
   const saveTab = (scope: ReturnType<typeof fork>) =>

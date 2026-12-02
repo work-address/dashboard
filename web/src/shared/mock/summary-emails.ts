@@ -16,7 +16,9 @@ import type { Db, MockUser } from './db'
 type SummaryEmailBlock = 'no-project' | 'no-email' | 'email-not-confirmed'
 
 /** `SUMMARY_KINDS` in the API's model/summary-email.ts. */
-const KINDS = ['daily'] as const
+const KINDS = ['daily', 'weekly', 'monthly'] as const
+
+type Kind = (typeof KINDS)[number]
 
 /** `SUMMARY_LANGUAGES` there. */
 const LANGUAGES = new Set(['en', 'es', 'ja', 'ru', 'zh'])
@@ -44,24 +46,55 @@ const isTimeZone = (value: unknown): value is string => {
   }
 }
 
-const dayBefore = (day: string) =>
-  new Date(Date.parse(`${day}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10)
+const shift = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS)
+    .toISOString()
+    .slice(0, 10)
+
+/** The latest day, this one or before it, that a kind is sent on. */
+const sendDay = (kind: Kind, day: string) => {
+  if (kind === 'monthly') {
+    return `${day.slice(0, 8)}01`
+  }
+  if (kind === 'daily') {
+    return day
+  }
+
+  // Monday: one day back from Tuesday, six from Sunday.
+  return shift(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7))
+}
 
 /**
- * The daily that was last due, and when: at 8:00 on the owner's clock the
- * morning after its day (`SummarySchedule.daily`). The demo has no job, so
- * a daily that was due after the tick reads as sent on time.
+ * The summary of a kind that was last due, and when: at 8:00 on the owner's
+ * clock the morning after its period (`SummarySchedule.latest`). A daily
+ * covers the day before, a weekly Monday to Sunday, a monthly the calendar
+ * month before. The demo has no job, so one that was due after the tick
+ * reads as sent on time.
  */
-const lastDaily = (timeZone: string, now: number) => {
+const lastDue = (kind: Kind, timeZone: string, now: number) => {
+  const eight = (day: string) => zonedMidnight(day, timeZone) + 8 * HOUR_MS
   const today = zonedParts(now, timeZone).day
-  const dueToday = zonedMidnight(today, timeZone) + 8 * HOUR_MS
-  const dueDay = now >= dueToday ? today : dayBefore(today)
+  const sentOn = sendDay(kind, now >= eight(today) ? today : shift(today, -1))
+  const lastDay = shift(sentOn, -1)
 
   return {
-    day: dayBefore(dueDay),
-    dueAt: zonedMidnight(dueDay, timeZone) + 8 * HOUR_MS,
+    firstDay:
+      kind === 'daily'
+        ? lastDay
+        : kind === 'weekly'
+          ? shift(sentOn, -7)
+          : `${lastDay.slice(0, 8)}01`,
+    lastDay,
+    dueAt: eight(sentOn),
   }
 }
+
+/**
+ * What stands in the way of one kind alone: the monthly needs a plan that
+ * keeps a month (`SummaryEmailManager.kindBlock`).
+ */
+const kindBlock = (me: MockUser, kind: Kind) =>
+  kind === 'monthly' && !me.premium ? ('needs-premium' as const) : null
 
 /** Where the account's summaries go, and what stands in the way of one. */
 const recipient = (
@@ -95,30 +128,40 @@ const recipient = (
  */
 export function summaryEmailState(db: Db, me: MockUser, now = Date.now()) {
   const settings = me.summaryEmails ?? {}
-  const tickedAt = Date.parse(settings.since?.daily ?? '')
-  const last =
-    settings.timeZone && !Number.isNaN(tickedAt)
-      ? lastDaily(settings.timeZone, now)
-      : null
-  const sent = last !== null && tickedAt < last.dueAt
 
   return {
     ...recipient(db, me),
     timeZone: settings.timeZone ?? null,
-    kinds: KINDS.map((kind) => ({
-      kind,
-      ticked: !Number.isNaN(tickedAt),
-      lastSentAt: sent ? new Date(last.dueAt).toISOString() : null,
-      latest: sent
-        ? { firstDay: last.day, lastDay: last.day, outcome: 'sent' as const }
-        : null,
-    })),
+    kinds: KINDS.map((kind) => {
+      const tickedAt = Date.parse(settings.since?.[kind] ?? '')
+      const blockedBy = kindBlock(me, kind)
+      const last =
+        settings.timeZone && !Number.isNaN(tickedAt) && !blockedBy
+          ? lastDue(kind, settings.timeZone, now)
+          : null
+      const sent = last !== null && tickedAt < last.dueAt
+
+      return {
+        kind,
+        ticked: !Number.isNaN(tickedAt),
+        blockedBy,
+        lastSentAt: sent ? new Date(last.dueAt).toISOString() : null,
+        latest: sent
+          ? {
+              firstDay: last.firstDay,
+              lastDay: last.lastDay,
+              outcome: 'sent' as const,
+            }
+          : null,
+      }
+    }),
   }
 }
 
 /**
- * Saves the tab. A kind is ticked only where a summary can be sent; one that
- * is already ticked stays, with the moment it was ticked.
+ * Saves the tab. A kind is ticked only where a summary can be sent, on a
+ * plan that keeps its period; one that is already ticked stays, with the
+ * moment it was ticked.
  */
 export function saveSummaryEmails(
   db: Db,
@@ -144,13 +187,20 @@ export function saveSummaryEmails(
   }
 
   const before = me.summaryEmails?.since ?? {}
-  const { blockedBy } = recipient(db, me)
+  const ticked = kinds as Kind[]
+  const added = ticked.filter((kind) => !before[kind])
+  // The account's own reason first, then a kind's.
+  const reason =
+    added.length > 0
+      ? (recipient(db, me).blockedBy ??
+        added.map((kind) => kindBlock(me, kind)).find(Boolean))
+      : null
 
-  if (kinds.includes('daily') && !before.daily && blockedBy) {
+  if (reason) {
     throw new DemoHttpError(
       409,
       'No summary can be sent to this account for now',
-      blockedBy,
+      reason,
       'SummaryEmailUnavailableException',
     )
   }
@@ -159,9 +209,12 @@ export function saveSummaryEmails(
     ...me,
     summaryEmails: {
       ...me.summaryEmails,
-      since: kinds.includes('daily')
-        ? { daily: before.daily ?? new Date(now).toISOString() }
-        : {},
+      since: Object.fromEntries(
+        ticked.map((kind) => [
+          kind,
+          before[kind] ?? new Date(now).toISOString(),
+        ]),
+      ),
       timeZone,
       language,
     },
