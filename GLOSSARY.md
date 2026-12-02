@@ -111,3 +111,16 @@ _Avoid_: Ping, GPS point
 **Trail**:
 The fixes of one stretch of phone time, joined in time order.
 _Avoid_: Route, path, track
+
+## Summary emails
+
+Decided on 2 December 2026 and built. The rules are in `SPEC.md`, "Summary emails are read, never kept", and the design is [summary-emails.md](../docs/summary-emails.md).
+
+**Summary email**:
+An email to an owner with the time tracked on the projects they own over a closed day, week or month. People read "Daily summary", "Weekly summary" and "Monthly summary".
+_Avoid_: Report (that is the shared report), digest, newsletter, notification
+
+**Confirmed email**:
+A wallet account's profile email that its holder has proved theirs through a link sent to it. A Google account's address needs no confirming.
+_Avoid_: Verified email, contact email
+

@@ -417,3 +417,71 @@ each time the link is opened, and the whole report goes, not its older days:
 a report that had quietly lost its first week would read as less work done.
 A report is not exempt the way invoiced hours are:
 sharing one every week would otherwise keep all history without paying.
+
+## Summary emails are read, never kept
+
+The API emails an owner the time tracked on the projects they own: a daily, a
+weekly and a monthly summary, each switched on with its own checkbox on
+Settings. The design and its reasons are in
+[`docs/summary-emails.md`](../docs/summary-emails.md) of the home repo; the
+code is `service/summary-*.ts`.
+
+**It adds no domain.** A summary is a `Statistics` read, for the owner as
+reader and limited to the projects they own, sent as mail. What is stored is
+the owner's choice on `User.summaryEmails` and one row per owner, kind and
+period in `summary_email_record`, which says what became of that summary:
+sent, nothing tracked, missed, or held back by the plan. The figures are
+never stored, and neither is the address a summary went to.
+
+**Who gets one.** Only the owner of a project, in one email that covers every
+project they own. Nobody else on a project gets anything. It goes to a proven
+address only: a Google account's sign-in email, or a wallet account's profile
+email once its holder has confirmed it through a link sent to it. Changing
+the profile email pauses summaries and keeps the ticks; confirming the new
+address resumes them with the next one due. Every checkbox starts unticked.
+
+**When.** A summary covers a closed period on the owner's calendar: yesterday,
+Monday to Sunday, or the calendar month before. It leaves at 8:00 in the time
+zone saved on the tab, the morning after the period ends, so a weekly leaves
+on Monday and a monthly on the 1st. Kinds that fall on the same morning stay
+separate emails. A period with nothing tracked sends nothing; agent time
+alone counts as tracked. A new tick starts with the next summary due. One
+that cannot go out is tried again on every run, a daily until the next daily
+is due and a weekly or monthly for three days, and is then recorded as
+missed. A failed send never unticks a checkbox.
+
+**What it says.** Tracked time only, never active time: people's time and
+agents' time as two figures at every level, never added together. Projects
+are listed by people's time, people inside a project by name, each person's
+agents beneath them. No money, screenshots, app names, window titles,
+prompts, notes or locations. Its button opens the Dashboard on the same days
+and projects, so the page's totals equal the email's.
+
+**The plan.** Daily and weekly work on every plan. The monthly needs a plan
+that keeps a month of history: Premium, or a self-hosted instance. On Free it
+cannot be ticked. A tick from before the plan ended stays, and a monthly that
+comes due on Free is held: not sent then, and not sent later either. The
+plan is the owner's own, at the moment the summary is due.
+
+**Without a sign-in.** Two links work for whoever holds the email, and for
+nothing more. Every scheduled summary ends with a link that switches off its
+one kind for its one account, and carries the `List-Unsubscribe` and
+`List-Unsubscribe-Post` headers for a mail app's own button; the link is
+signed with the server's secret, acts only on a POST, and can only switch
+off. A confirmation link works once, for 24 hours, for the address it was
+sent to, and only when the button on its page is pressed. A link's secret
+and a recipient's address never reach a log: the pages carry the secret
+after the `#` of their address, and `RecordingPrivacy` keeps the API's own
+routes out of the request log and error reports. A test email is not a
+subscription and carries no unsubscribe link.
+
+**Limits on sending.** An account may send itself five test emails in any 24
+hours and try once a minute, and may be sent five confirmation links in any
+24 hours, one a minute. Only an email the mail server accepted counts.
+
+**A server with no mail settings sends nothing.** Until `APP_SMTP_URL`,
+`APP_MAIL_FROM` and `APP_PUBLIC_URL` are set the job does not run, no
+checkbox can be ticked, and the tab says why. A ten-minute timer inside the
+API process runs the job, and a database lock keeps a second process from
+sending the same email.
+
