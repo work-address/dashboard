@@ -21,6 +21,9 @@ export const COLOR = {
   },
 }
 
+/** The most characters of a name or a title an email shows. */
+const MAX_NAME = 80
+
 /** System fonts: an email loads none. */
 export const FACE =
   "font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;"
@@ -119,6 +122,32 @@ export class MailLayout {
     const esc = MailLayout.escape
 
     return `<a class="wa-link" href="${esc(url)}" style="color:${COLOR.blue};text-decoration:underline;">${esc(label)}</a>`
+  }
+
+  /**
+   * What someone typed as a name or a title, as one line of text no longer
+   * than a name is: an email lays a name out, never the other way round.
+   * Line breaks become spaces, characters that turn the direction of the
+   * text around them are dropped, and the rest is cut at 80 characters, so
+   * a name can neither fill the email nor read as a message in it.
+   */
+  public static typedName(value: string): string {
+    // Never all of it: nothing limits how long a stored name is.
+    const line = value
+      .slice(0, 1000)
+      .split(/[\p{Bidi_Control}\p{Cs}]/u)
+      .join('')
+      .split(/[\p{Cc}\s]+/u)
+      .join(' ')
+      .trim()
+    const letters = [...line]
+
+    return letters.length > MAX_NAME
+      ? `${letters
+          .slice(0, MAX_NAME - 1)
+          .join('')
+          .trimEnd()}…`
+      : line
   }
 
   public static escape(value: string): string {

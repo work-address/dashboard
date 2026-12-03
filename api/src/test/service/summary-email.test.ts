@@ -214,6 +214,48 @@ export class SummaryEmailTest {
   }
 
   @test()
+  aNameIsNoLongerThanANameAndTurnsNoTextAround() {
+    const long = 'a'.repeat(10_000_000)
+    const rlo = String.fromCodePoint(0x202e)
+    const isolate = String.fromCodePoint(0x2066)
+    const [first] = SAMPLE.projects
+    const [person] = first.people
+    const { text, html } = SummaryEmail.of({
+      ...DAILY,
+      figures: {
+        ...SAMPLE,
+        projects: [
+          {
+            ...first,
+            title: long,
+            people: [
+              {
+                ...person,
+                name: `Ana${rlo} Li${isolate}ma`,
+                agents: [
+                  { id: 'a', name: `${'🦊'.repeat(81)}`, seconds: HOUR },
+                ],
+              },
+            ],
+          },
+          { ...first, title: 'b'.repeat(80), people: [] },
+        ],
+      },
+    })
+
+    expect(text).to.include(`\n${'a'.repeat(79)}…  `)
+    expect(text).to.not.include('a'.repeat(80))
+    // Eighty are kept whole, and a character is never cut in two.
+    expect(text).to.include(`\n${'b'.repeat(80)}  `)
+    expect(text).to.include(`    ${'🦊'.repeat(79)}…  `)
+    expect(text).to.include('\n  Ana Lima  ')
+    for (const copy of [text, html]) {
+      expect(copy.length).to.be.lessThan(20_000)
+      expect(copy).to.not.match(/\p{Bidi_Control}/u)
+    }
+  }
+
+  @test()
   twoFiguresAtEveryLevelEvenWhereOnlyAgentsWorked() {
     const { text, html } = SummaryEmail.of({
       ...DAILY,

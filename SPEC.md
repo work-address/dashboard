@@ -454,7 +454,8 @@ missed. A failed send never unticks a checkbox.
 agents' time as two figures at every level, never added together. Projects
 are listed by people's time, people inside a project by name, each person's
 agents beneath them. No money, screenshots, app names, window titles,
-prompts, notes or locations. Its button opens the Dashboard on the same days
+prompts, notes or locations. A name or a title is one line of at most 80
+characters, whatever was typed. Its button opens the Dashboard on the same days
 and projects, so the page's totals equal the email's.
 
 **The plan.** Daily and weekly work on every plan. The monthly needs a plan

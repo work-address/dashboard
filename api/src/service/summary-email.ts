@@ -156,7 +156,7 @@ export class SummaryEmail {
         { label: wording.agents, time: time(figures.agentsSeconds) },
       ],
       projects: figures.projects.map((project) => ({
-        title: SummaryEmail.clean(project.title),
+        title: MailLayout.typedName(project.title),
         time: time(project.peopleSeconds),
         agents:
           project.agentsSeconds > 0
@@ -166,12 +166,12 @@ export class SummaryEmail {
             : null,
         lines: project.people.flatMap((person): IBreakdownLine[] => [
           {
-            name: SummaryEmail.clean(person.name),
+            name: MailLayout.typedName(person.name),
             time: person.seconds === null ? null : time(person.seconds),
             agent: false,
           },
           ...person.agents.map((agent) => ({
-            name: SummaryEmail.clean(agent.name) || wording.removedAgent,
+            name: MailLayout.typedName(agent.name) || wording.removedAgent,
             time: time(agent.seconds),
             agent: true,
           })),
@@ -186,7 +186,7 @@ export class SummaryEmail {
         SummaryWording.fill(wording.readAt, {
           time: SummaryWording.time(readAt, period.timeZone, language),
           date: SummaryWording.date(readAt, period.timeZone, language),
-          timeZone: SummaryEmail.clean(period.timeZone),
+          timeZone: MailLayout.typedName(period.timeZone),
         }),
         wording.since,
       ],
@@ -359,16 +359,5 @@ export class SummaryEmail {
       `<td class="${tone}" valign="top" align="right" style="${FACE}${figureStyle}${FIGURE}">${esc(time)}</td>`,
       '</tr>',
     ].join('\n')
-  }
-
-  /**
-   * A name as one line of text: what a person typed as a project's title or
-   * their own name is laid out by the email, never the other way round.
-   */
-  private static clean(value: string): string {
-    return value
-      .split(/[\p{Cc}\s]+/u)
-      .join(' ')
-      .trim()
   }
 }

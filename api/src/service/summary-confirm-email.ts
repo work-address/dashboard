@@ -26,11 +26,7 @@ export class SummaryConfirmEmail {
   } {
     const { confirm } = SummaryWording.of(language)
     const asked = SummaryWording.fill(confirm.asked, {
-      // One line of text, whatever the account is called.
-      account: account
-        .split(/[\p{Cc}\s]+/u)
-        .join(' ')
-        .trim(),
+      account: MailLayout.typedName(account),
     })
     const last = `${confirm.once} ${confirm.ignore}`
 
