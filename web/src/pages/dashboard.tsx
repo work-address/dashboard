@@ -26,6 +26,7 @@ import {
   DashboardTimeDaily,
   DashboardWidget,
   DashboardPremiumBanner,
+  DashboardPremiumPriceNotice,
   DashboardTrackingLimit,
   DashboardProjectsSearchInput,
   DashboardSummary,
@@ -185,6 +186,7 @@ export default function DashboardPage() {
       />
       <WorkspacePage>
         <DashboardPremiumBanner />
+        <DashboardPremiumPriceNotice />
         <DashboardTrackingLimit />
         {/* The intro's hero already reads "Dashboard", so the page title only
             comes back once there is something under it. */}

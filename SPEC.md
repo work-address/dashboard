@@ -400,6 +400,12 @@ most once in ten minutes. So totals, charts and the lists of entries and runs
 leave out what the plan hides on a project nobody has written to for weeks, as
 on a busy one. What an invoice covers is never hidden.
 
+**Premium is free until 1 February 2027**, 08:00 UTC. Billing charges from then
+on, in the website's API. Here the date is only `PREMIUM_FREE_UNTIL` in
+`web/src/shared/constants/billing.ts`: until it passes, the dashboard tells an
+owner with Premium what it will cost, and an owner without it that it is free
+for now.
+
 When Premium ends, through a missed renewal or a cancellation, membership stays.
 Billing keeps it on for 14 days first. After that, tracking is limited to the
 owner and two workers the owner chooses, or the first two listed. Everyone keeps

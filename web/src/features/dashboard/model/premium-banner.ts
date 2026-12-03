@@ -1,16 +1,34 @@
 import { createEvent, createStore, sample } from 'effector'
 
-const COLLAPSED_KEY = 'dashboard_premium_banner_collapsed'
+import type { Store } from 'effector'
 
-const readCollapsed = (): boolean => {
+const COLLAPSED_KEY = 'dashboard_premium_banner_collapsed'
+const PRICE_NOTICE_KEY = 'dashboard_premium_price_notice_dismissed'
+
+const readFlag = (key: string): boolean => {
   try {
-    return localStorage.getItem(COLLAPSED_KEY) === '1'
+    return localStorage.getItem(key) === '1'
   } catch {
     // Private windows and blocked site data throw on access rather than
     // returning null. A banner that cannot remember being dismissed is a far
     // smaller problem than a dashboard that will not render.
     return false
   }
+}
+
+const keepFlag = (clock: Store<boolean>, key: string) => {
+  sample({
+    clock,
+    fn: (on) => {
+      try {
+        localStorage.setItem(key, on ? '1' : '0')
+      } catch {
+        // Same reasoning as the read: preference is lost, nothing breaks.
+      }
+
+      return on
+    },
+  })
 }
 
 export const togglePremiumBanner = createEvent()
@@ -32,19 +50,19 @@ export const showPremiumBanner = createEvent()
  * state would let them disagree: dismissing the banner would leave the badge
  * unable to bring it back until a reload.
  */
-export const $premiumBannerCollapsed = createStore<boolean>(readCollapsed())
+export const $premiumBannerCollapsed = createStore<boolean>(
+  readFlag(COLLAPSED_KEY),
+)
   .on(togglePremiumBanner, (collapsed) => !collapsed)
   .on(showPremiumBanner, () => false)
 
-sample({
-  clock: $premiumBannerCollapsed,
-  fn: (collapsed) => {
-    try {
-      localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0')
-    } catch {
-      // Same reasoning as the read: preference is lost, nothing breaks.
-    }
+keepFlag($premiumBannerCollapsed, COLLAPSED_KEY)
 
-    return collapsed
-  },
-})
+export const dismissPremiumPriceNotice = createEvent()
+
+/** Whether the notice that Premium becomes paid is dismissed, for good. */
+export const $premiumPriceNoticeDismissed = createStore<boolean>(
+  readFlag(PRICE_NOTICE_KEY),
+).on(dismissPremiumPriceNotice, () => true)
+
+keepFlag($premiumPriceNoticeDismissed, PRICE_NOTICE_KEY)
