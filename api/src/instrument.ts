@@ -5,7 +5,6 @@
 import * as Sentry from '@sentry/node'
 
 import { AppConfig } from '@/app/app-config'
-import { RecordingPrivacy } from '@/service/recording-privacy'
 import { SentryRequestPolicy } from '@/service/sentry-request-policy'
 
 const parameters = AppConfig.readConfig()
@@ -15,10 +14,8 @@ if (parameters.sentry) {
     dsn: parameters.sentry,
     environment: AppConfig.getEnv(),
     tracesSampleRate: 1.0,
-    beforeSend: (event) =>
-      RecordingPrivacy.sensitive(event.request?.url) ? null : event,
-    beforeSendTransaction: (event) =>
-      RecordingPrivacy.sensitive(event.request?.url) ? null : event,
+    beforeSend: (event) => SentryRequestPolicy.send(event),
+    beforeSendTransaction: (event) => SentryRequestPolicy.send(event),
     integrations: [
       Sentry.httpIntegration({
         ignoreIncomingRequestBody: SentryRequestPolicy.omitAuthBody,

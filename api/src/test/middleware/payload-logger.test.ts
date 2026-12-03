@@ -72,4 +72,26 @@ export class PayloadLoggerTest {
       email: '',
     })
   }
+
+  /** A Google account's address is its email, and travels under many keys. */
+  @test()
+  leavesAnEmailOutUnderAnyKeyAndKeepsAWallet() {
+    const wallet = '0xA296F461cbbeF944dD6bA8bC8cbA8bFdFb935FcB'
+
+    expect(
+      PayloadLogger.redactCredentials({
+        title: 'Website',
+        workerAddresses: ['ana@example.com', wallet],
+        viewerAddresses: ['ben@example.com'],
+        filter: { addresses: ['cy@mail.example.co.uk'], address: wallet },
+        text: 'Ask dee+work@example.com, or call.',
+      }),
+    ).to.deep.equal({
+      title: 'Website',
+      workerAddresses: ['[REDACTED]', wallet],
+      viewerAddresses: ['[REDACTED]'],
+      filter: { addresses: ['[REDACTED]'], address: wallet },
+      text: 'Ask [REDACTED], or call.',
+    })
+  }
 }

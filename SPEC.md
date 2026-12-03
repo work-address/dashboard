@@ -471,9 +471,11 @@ one kind for its one account, and carries the `List-Unsubscribe` and
 signed with the server's secret, acts only on a POST, and can only switch
 off. A confirmation link works once, for 24 hours, for the address it was
 sent to, and only when the button on its page is pressed. A link's secret
-and a recipient's address never reach a log: the pages carry the secret
-after the `#` of their address, and `RecordingPrivacy` keeps the API's own
-routes out of the request log and error reports. A test email is not a
+never reaches a log: the pages carry it after the `#` of their address, and
+`RecordingPrivacy` keeps the API's own routes out of the request log and error
+reports. Neither does a recipient's address: the mailer logs none, and the
+request log and what is sent to Sentry have every email address left out,
+under whatever key it travels. A test email is not a
 subscription and carries no unsubscribe link.
 
 **Limits on sending.** An account may send itself five test emails in any 24

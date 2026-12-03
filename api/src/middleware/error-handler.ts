@@ -72,7 +72,9 @@ export class ErrorHandler implements ExpressErrorMiddlewareInterface {
       AppContainer.getContainer()
         .get<ILogger>('ILogger')
         .error('unexpected error', {
-          url: RecordingPrivacy.loggedUrl(requestUrl),
+          url: RecordingPrivacy.withoutAddresses(
+            RecordingPrivacy.loggedUrl(requestUrl),
+          ),
           error: ErrorFormatter.forLog(
             error,
             RecordingPrivacy.sensitive(requestUrl),

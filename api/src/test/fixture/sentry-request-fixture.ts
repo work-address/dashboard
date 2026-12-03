@@ -10,6 +10,8 @@ class SentryRequestFixture {
     Sentry.init({
       dsn: 'http://public@localhost/1',
       tracesSampleRate: 1.0,
+      beforeSend: (event) => SentryRequestPolicy.send(event),
+      beforeSendTransaction: (event) => SentryRequestPolicy.send(event),
       defaultIntegrations: false,
       integrations: [
         Sentry.httpIntegration({
@@ -38,7 +40,9 @@ class SentryRequestFixture {
     const app = express()
     app.use(express.json())
     app.post(['/api/auth/google', '/api/user'], (request, response) => {
-      Sentry.captureException(new Error(`fixture ${request.path}`))
+      Sentry.captureException(
+        new Error(`fixture ${request.path} for private.third@example.com`),
+      )
       response.status(200).end()
     })
     Sentry.setupExpressErrorHandler(app)
@@ -53,7 +57,14 @@ class SentryRequestFixture {
     try {
       for (const [endpoint, body] of [
         ['/api/auth/google', { credential: 'private-google-credential' }],
-        ['/api/user', { name: 'public-profile-name' }],
+        [
+          '/api/user?of=private.second%40example.com',
+          {
+            name: 'public-profile-name',
+            email: 'private.first@example.com',
+            workerAddresses: ['private.fourth@example.com'],
+          },
+        ],
       ] as const) {
         await new Promise<void>((resolve, reject) => {
           const request = http.request(
@@ -80,7 +91,7 @@ class SentryRequestFixture {
         event.request?.url?.endsWith('/api/auth/google'),
       )
       const profileEvent = events.find((event) =>
-        event.request?.url?.endsWith('/api/user'),
+        event.request?.url?.includes('/api/user'),
       )
       if (!authEvent || authEvent.request?.data !== undefined) {
         throw new Error('Authentication request body reached Sentry')
@@ -91,6 +102,11 @@ class SentryRequestFixture {
         )
       ) {
         throw new Error('Credential appeared in a Sentry envelope')
+      }
+      if (
+        envelopes.some((envelope) => /private\.\w+(?:@|%40)/.test(envelope))
+      ) {
+        throw new Error('An email address appeared in a Sentry envelope')
       }
       if (
         !JSON.stringify(profileEvent?.request?.data).includes(

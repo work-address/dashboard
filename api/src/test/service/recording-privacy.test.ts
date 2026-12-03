@@ -101,4 +101,42 @@ describe('RecordingPrivacy', () => {
       ),
     ).to.equal(false)
   })
+
+  it('finds an email address wherever it stands in a text', () => {
+    for (const [text, kept] of [
+      ['ana@example.com', '[REDACTED]'],
+      ['<ana@example.com>', '<[REDACTED]>'],
+      ['{"email":"ana@example.com"}', '{"email":"[REDACTED]"}'],
+      ['/api/user?q=ana%40example.com&p=2', '/api/user?q=[REDACTED]&p=2'],
+      [
+        'Key (address)=(ana@example.com) already exists',
+        'Key (address)=([REDACTED]) already exists',
+      ],
+      ['a@example.com b@example.com', '[REDACTED] [REDACTED]'],
+      ['анна@пример.рф', '[REDACTED]'],
+      ['a@xn--e1afmkfd.xn--p1ai', '[REDACTED]'],
+      // No address: a package in a stack, a mention, a decorator, nothing.
+      [
+        'node_modules/nodemailer@10.6.2/lib',
+        'node_modules/nodemailer@10.6.2/lib',
+      ],
+      ['ask @ana.lima about it', 'ask @ana.lima about it'],
+      ['', ''],
+    ]) {
+      expect(RecordingPrivacy.withoutAddresses(text), text).to.equal(kept)
+    }
+  })
+
+  it('reads a long text in a moment, whatever is in it', () => {
+    const started = Date.now()
+
+    for (const text of [
+      'a'.repeat(5e6) + '@',
+      'a@'.repeat(2e6),
+      'a@b.'.repeat(1e6),
+    ]) {
+      RecordingPrivacy.withoutAddresses(text)
+    }
+    expect(Date.now() - started).to.be.lessThan(3000)
+  })
 })

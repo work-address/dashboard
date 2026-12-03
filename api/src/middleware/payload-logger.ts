@@ -11,7 +11,7 @@ import { ILogger } from '@/model/logging'
 export class PayloadLogger implements ExpressMiddlewareInterface {
   /**
    * A request's body or query as a log may hold it: credentials are left
-   * out, and so is an email address. A profile's email is where a wallet
+   * out, and so is an email address under any key. A profile's email is where a wallet
    * account's summary emails go, and a recipient's address stays out of
    * logs (docs/summary-emails.md in the home repo, "Mail"). An email that
    * is cleared holds no address and is logged as it is.
@@ -19,6 +19,9 @@ export class PayloadLogger implements ExpressMiddlewareInterface {
   public static redactCredentials(value: unknown): unknown {
     if (Array.isArray(value)) {
       return value.map((item) => PayloadLogger.redactCredentials(item))
+    }
+    if (typeof value === 'string') {
+      return RecordingPrivacy.withoutAddresses(value)
     }
     if (value === null || typeof value !== 'object') {
       return value
@@ -72,7 +75,9 @@ export class PayloadLogger implements ExpressMiddlewareInterface {
       const dataToLog = Object.fromEntries(
         Object.entries({
           method: request.method,
-          url: RecordingPrivacy.loggedUrl(request.originalUrl),
+          url: RecordingPrivacy.withoutAddresses(
+            RecordingPrivacy.loggedUrl(request.originalUrl),
+          ),
           ip: request.ip,
           statusCode: response.statusCode,
           body: RecordingPrivacy.sensitive(request.originalUrl || request.path)

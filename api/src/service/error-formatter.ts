@@ -5,6 +5,7 @@ import MobileTimeNotAllowedException from '@/exception/mobile-time-not-allowed-e
 import ProjectUnavailableException from '@/exception/project-unavailable-exception'
 import RetentionExceededException from '@/exception/retention-exceeded-exception'
 import SharedReportGoneException from '@/exception/shared-report-gone-exception'
+import { RecordingPrivacy } from '@/service/recording-privacy'
 import SummaryConfirmLimitedException from '@/exception/summary-confirm-limited-exception'
 import SummaryEmailUnavailableException from '@/exception/summary-email-unavailable-exception'
 import SummaryTestLimitedException from '@/exception/summary-test-limited-exception'
@@ -100,6 +101,8 @@ export class ErrorFormatter {
   public static forLog(error: unknown, sensitive: boolean): object {
     const { name, code, message, stack } = error as Error & { code?: unknown }
 
-    return sensitive ? { name, code } : { name, code, message, stack }
+    return sensitive
+      ? { name, code }
+      : RecordingPrivacy.withoutAddressesDeep({ name, code, message, stack })
   }
 }
