@@ -18,7 +18,7 @@ set -e
 # Work Address production installer
 #
 # Single-command install on a fresh machine (clones the repo for you):
-#   curl -fsSL https://raw.githubusercontent.com/work-address/app/dev/scripts/installer.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/work-address/dashboard/main/scripts/installer.sh | bash
 #
 # Or, if you've already cloned the repo:
 #   git clone https://github.com/work-address/app.git && cd app
@@ -371,7 +371,7 @@ else
   if [ ! -e /dev/tty ] || ! (exec < /dev/tty) 2>/dev/null; then
     log_error "No terminal available for interactive prompts, and APP_DB_PASSWORD/APP_JWT_SECRET aren't set."
     log_error "Set the required environment variables and re-run for a non-interactive install, e.g.:"
-    log_error "  APP_DB_PASSWORD=... APP_JWT_SECRET=... curl -fsSL <url> | bash"
+    log_error "  curl -fsSL <url> | APP_DB_PASSWORD=... APP_JWT_SECRET=... bash"
     exit 1
   fi
   exec < /dev/tty

@@ -3,7 +3,7 @@
 Bootstrap a fresh machine with a single command — no need to clone first. This installs Docker (if missing), installs `git` (if missing), clones the repo, prompts for the public URL, Postgres credentials and a JWT secret, then builds and runs the app in production mode:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/work-address/app/dev/scripts/installer.sh | bash
+curl -fsSL https://raw.githubusercontent.com/work-address/dashboard/main/scripts/installer.sh | bash
 ```
 
 The repo is cloned into `./app` in your current directory (override with `APP_INSTALL_DIR=/some/path`). Running the command again later re-clones/updates that same checkout and re-runs the install.
@@ -51,10 +51,10 @@ Serving on a real domain? Set `APP_PUBLIC_URL` to it and point your TLS-terminat
 
 ### Non-interactive (e.g. CI, or no controlling terminal)
 
-Set `APP_DB_PASSWORD` and `APP_JWT_SECRET` (and optionally the others) in the environment before running:
+Set `APP_DB_PASSWORD` and `APP_JWT_SECRET` (and optionally the others) for `bash`, after the pipe, so the installer sees them:
 
 ```sh
-APP_DB_PASSWORD=... APP_JWT_SECRET=... curl -fsSL https://raw.githubusercontent.com/work-address/app/dev/scripts/installer.sh | bash
+curl -fsSL https://raw.githubusercontent.com/work-address/dashboard/main/scripts/installer.sh | APP_DB_PASSWORD=... APP_JWT_SECRET=... bash
 ```
 
 ### Environment knobs
