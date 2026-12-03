@@ -17,3 +17,6 @@ node_modules
 /.idea
 **/*.tsbuildinfo
 /.windsurf
+
+# who the weekly numbers leave out: real addresses, on the server only
+scripts/weekly-numbers.exclude
