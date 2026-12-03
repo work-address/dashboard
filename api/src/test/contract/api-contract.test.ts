@@ -7,6 +7,7 @@ import moment from 'moment'
 import {
   CONTRACT_SCENARIOS,
   ContractAdapter,
+  ContractGiven,
   ContractPerson,
   ContractReader,
   ContractReport,
@@ -18,6 +19,7 @@ import {
 
 import { getDataSource } from '@/connector/data-source'
 import { Project } from '@/entity/project'
+import { SummaryMailSent } from '@/entity/summary-mail-sent'
 import { TimeAgent } from '@/entity/time-agent'
 import { User } from '@/entity/user'
 import { EProjectState } from '@/model/project'
@@ -28,6 +30,7 @@ import { BaseControllerTest } from '@/test/controller/base-controller.test'
 import { runPromise } from '@/service/effect-bridge'
 import { InvoiceManager } from '@/service/invoice-manager'
 import { SharedReportManager } from '@/service/shared-report-manager'
+import { SummaryMailBudget } from '@/service/summary-mail-budget'
 import { TimeManager } from '@/service/time-manager'
 
 /** The real API over HTTP and Postgres: what the demo's mock is held to. */
@@ -109,7 +112,7 @@ export class ApiContractTest
     return from.valueOf()
   }
 
-  async seed(): Promise<ContractWorld> {
+  async seed(given?: ContractGiven): Promise<ContractWorld> {
     const projects = this.container.get<ProjectRepository>('ProjectRepository')
     const times = this.container.get<TimeRepository>('TimeRepository')
     const invoices = this.container.get<InvoiceManager>('InvoiceManager')
@@ -120,6 +123,18 @@ export class ApiContractTest
     const freeOwner = await this.userFixture.createUser()
     const googleOwner = await this.userFixture.createGoogleUser()
     this.people = { owner, worker, viewer, outsider, freeOwner, googleOwner }
+    await getDataSource().getRepository(SummaryMailSent).clear()
+
+    const budget = this.container.get<SummaryMailBudget>('SummaryMailBudget')
+    const sent = { 'mailbox-full': 5, 'server-mail-full': 40 }
+
+    for (let each = 0; given && each < sent[given]; each++) {
+      await budget.take(
+        'confirm',
+        given === 'mailbox-full' ? owner.email! : `${each}@example.com`,
+        new Date(),
+      )
+    }
 
     const onProject = async (state: EProjectState) => {
       const project = await this.projectFixture.createPersonal(owner, 60)

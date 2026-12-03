@@ -379,6 +379,9 @@ export const getSummaryTestFailed = (
   if (failure.kind === 'capped') {
     return { type: 'error', messageKey: 'summaryEmails.test.capped' }
   }
+  if (failure.kind === 'server-capped') {
+    return { type: 'error', messageKey: 'summaryEmails.serverCapped' }
+  }
   if (failure.kind === 'refused') {
     // The mail server's refusal, by its code: whoever set the server up can
     // tell from it which setting to look at.
@@ -423,6 +426,12 @@ export const getSummaryConfirmationFailed = (
   }
   if (failure.kind === 'capped') {
     return { type: 'error', messageKey: 'summaryEmails.confirm.capped' }
+  }
+  if (failure.kind === 'address-capped') {
+    return { type: 'error', messageKey: 'summaryEmails.confirm.addressCapped' }
+  }
+  if (failure.kind === 'server-capped') {
+    return { type: 'error', messageKey: 'summaryEmails.serverCapped' }
   }
   if (failure.kind === 'refused') {
     return {

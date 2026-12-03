@@ -107,8 +107,18 @@ export interface ContractResponse {
   body: any
 }
 
+/**
+ * What a scenario needs beside the usual world:
+ *
+ * - `mailbox-full`: the owner's profile email was sent five confirmation
+ *   links today, for other accounts.
+ * - `server-mail-full`: the server has sent all 40 of a day's test emails and
+ *   confirmation links, to others.
+ */
+export type ContractGiven = 'mailbox-full' | 'server-mail-full'
+
 export interface ContractAdapter {
-  seed(): Promise<ContractWorld>
+  seed(given?: ContractGiven): Promise<ContractWorld>
   /** As 'anyone', the request carries no session at all. */
   send(
     reader: ContractReader,
@@ -118,6 +128,7 @@ export interface ContractAdapter {
 
 export interface ContractScenario {
   name: string
+  given?: ContractGiven
   as: ContractReader
   request: (world: ContractWorld) => ContractRequest
   status: number
@@ -2030,6 +2041,40 @@ export const CONTRACT_SCENARIOS: ContractScenario[] = [
     },
   },
   {
+    name: 'a mailbox gets five confirmation links a day, whoever asks',
+    given: 'mailbox-full',
+    as: 'owner',
+    request: () => summaryConfirmation(),
+    status: 429,
+    check: (body) =>
+      body.reason === 'address-cap' ? undefined : `refused for ${body.reason}`,
+  },
+  {
+    name: 'one mailbox’s limit holds nobody else back',
+    given: 'mailbox-full',
+    as: 'googleOwner',
+    request: () => summaryTest(),
+    status: 204,
+  },
+  {
+    name: 'the server sends only so many confirmation links a day',
+    given: 'server-mail-full',
+    as: 'owner',
+    request: () => summaryConfirmation(),
+    status: 429,
+    check: (body) =>
+      body.reason === 'server-cap' ? undefined : `refused for ${body.reason}`,
+  },
+  {
+    name: 'and test emails are counted with them',
+    given: 'server-mail-full',
+    as: 'googleOwner',
+    request: () => summaryTest(),
+    status: 429,
+    check: (body) =>
+      body.reason === 'server-cap' ? undefined : `refused for ${body.reason}`,
+  },
+  {
     name: 'a confirmation link is in one of the dashboard’s languages',
     as: 'owner',
     request: () => summaryConfirmation({ language: 'fr' }),
@@ -2064,7 +2109,7 @@ export async function runScenario(
   adapter: ContractAdapter,
   scenario: ContractScenario,
 ): Promise<string | undefined> {
-  const world = await adapter.seed()
+  const world = await adapter.seed(scenario.given)
   const response = await adapter.send(scenario.as, scenario.request(world))
 
   if (response.status !== scenario.status) {

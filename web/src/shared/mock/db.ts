@@ -247,6 +247,11 @@ export type Db = {
   summaryTestAt: Record<string, number>
   /** The same for a confirmation link: one a minute. */
   summaryConfirmAt: Record<string, number>
+  /**
+   * The test emails and confirmation links of the last 24 hours, whoever
+   * asked: the API's `SummaryMailBudget`. Not kept across reloads.
+   */
+  summaryMail: { kind: 'test' | 'confirm'; mailbox: string; at: number }[]
 }
 
 type WorldShape = {
@@ -553,6 +558,7 @@ export function buildDb(settings: DemoSettings, now: number): Db {
     hidden: { times: [], runs: [] },
     summaryTestAt: {},
     summaryConfirmAt: {},
+    summaryMail: [],
   }
 }
 

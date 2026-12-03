@@ -51,7 +51,17 @@ export const toSummaryTestFailure = (error: unknown): SummaryTestFailure => {
   const reason = (response?.data as { reason?: unknown } | undefined)?.reason
 
   if (response?.status === 429) {
-    return reason === 'daily-cap' ? { kind: 'capped' } : { kind: 'too-soon' }
+    if (reason === 'daily-cap') {
+      return { kind: 'capped' }
+    }
+    if (reason === 'address-cap') {
+      return { kind: 'address-capped' }
+    }
+    if (reason === 'server-cap') {
+      return { kind: 'server-capped' }
+    }
+
+    return { kind: 'too-soon' }
   }
   if (response?.status === 409) {
     return { kind: 'blocked' }

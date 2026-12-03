@@ -477,7 +477,13 @@ subscription and carries no unsubscribe link.
 
 **Limits on sending.** An account may send itself five test emails in any 24
 hours and try once a minute, and may be sent five confirmation links in any
-24 hours, one a minute. Only an email the mail server accepted counts.
+24 hours, one a minute. Accounts are free to make, so two limits are not an
+account's (`service/summary-mail-budget.ts`): one mailbox is sent at most five
+confirmation links in any 24 hours whoever asks, and the server sends at most
+40 test emails and confirmation links in all. Scheduled summaries are not
+counted. The count is in `summary_mail_sent`, which holds a keyed hash of the
+address and is cleared after a day. Only an email the mail server accepted
+counts.
 
 **A server with no mail settings sends nothing.** Until `APP_SMTP_URL`,
 `APP_MAIL_FROM` and `APP_PUBLIC_URL` are set the job does not run, no

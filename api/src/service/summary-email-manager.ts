@@ -29,6 +29,7 @@ import { SummaryConfirmLimit } from '@/service/summary-confirm-limit'
 import { SummaryEmail } from '@/service/summary-email'
 import { SummaryFigures } from '@/service/summary-figures'
 import { SummaryLinks } from '@/service/summary-links'
+import { SummaryMailBudget } from '@/service/summary-mail-budget'
 import { SummaryPeriod } from '@/service/summary-period'
 import { SummaryRecipient } from '@/service/summary-recipient'
 import { SummarySchedule } from '@/service/summary-schedule'
@@ -57,6 +58,7 @@ export class SummaryEmailManager {
   @inject('UserRepository') protected users: UserRepository
   @inject('SummaryFigures') protected figures: SummaryFigures
   @inject('SummaryLinks') protected links: SummaryLinks
+  @inject('SummaryMailBudget') protected budget: SummaryMailBudget
   @inject('SummaryTestLimit') protected limit: SummaryTestLimit
   @inject('SummaryConfirmLimit') protected confirmLimit: SummaryConfirmLimit
   @inject('parameters') protected parameters: IConfigParameters
@@ -248,7 +250,7 @@ export class SummaryEmailManager {
     const to = user.email
     const { token, hash } = this.links.newConfirm(user.id)
 
-    await this.spend(user, 'confirms', now, async () => {
+    await this.spend(user, 'confirms', to, now, async () => {
       await this.mailer.send({
         kind: 'summary-confirm',
         to,
@@ -284,13 +286,17 @@ export class SummaryEmailManager {
   private async spend(
     user: User,
     counted: 'tests' | 'confirms',
+    to: string,
     now: Date,
     send: () => Promise<void>,
   ): Promise<void> {
     const stamp = now.toISOString()
     const dayAgo = now.getTime() - DAY_MS
-    const limited = (reason: 'daily-cap', retryAfterSeconds: number): Error =>
-      counted === 'tests'
+    const limited = (
+      reason: 'daily-cap' | 'address-cap' | 'server-cap',
+      retryAfterSeconds: number,
+    ): Error =>
+      counted === 'tests' && reason !== 'address-cap'
         ? new SummaryTestLimitedException(reason, retryAfterSeconds)
         : new SummaryConfirmLimitedException(reason, retryAfterSeconds)
 
@@ -309,14 +315,30 @@ export class SummaryEmailManager {
       return { ...stored, [counted]: [...recent, stamp] }
     })
 
+    let placeId: string | null = null
+
     try {
-      // After the refusal above, so a press that could send nothing is not
+      // Accounts are free to make, so the mailbox and the server have
+      // limits of their own.
+      const taken = await this.budget.take(
+        counted === 'tests' ? 'test' : 'confirm',
+        to,
+        now,
+      )
+
+      if ('refused' in taken) {
+        throw limited(taken.refused, taken.retryAfterSeconds)
+      }
+      placeId = taken.id
+
+      // After the refusals above, so a press that could send nothing is not
       // the account's one try for the minute.
       const minute = counted === 'tests' ? this.limit : this.confirmLimit
 
       minute.take(user.id, now.getTime())
       await send()
     } catch (error) {
+      if (placeId) await this.budget.giveBack(placeId)
       await this.change(user, (stored) => {
         const kept = [...(stored[counted] ?? [])]
         const place = kept.indexOf(stamp)
@@ -404,7 +426,7 @@ export class SummaryEmailManager {
 
     // Five in any 24 hours: a mail service allows only so many emails a
     // day, and one account must not use up every owner's.
-    await this.spend(user, 'tests', now, async () => {
+    await this.spend(user, 'tests', email, now, async () => {
       const period = SummaryPeriod.yesterday(now, request.timeZone)
       const figures = await this.figures.read(user, period)
 

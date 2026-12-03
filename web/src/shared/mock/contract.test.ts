@@ -38,7 +38,7 @@ const PEOPLE: Record<ContractPerson, string> = {
 
 /** The demo's mock over MSW, held to what the API answers. */
 const mock: ContractAdapter = {
-  async seed() {
+  async seed(given) {
     const db = demoDb()
     const person = db.users[0]
     db.users = Object.values(PEOPLE).map((id) => ({
@@ -55,6 +55,21 @@ const mock: ContractAdapter = {
     }))
     db.summaryTestAt = {}
     db.summaryConfirmAt = {}
+    db.summaryMail = Array.from(
+      {
+        length: given
+          ? { 'mailbox-full': 5, 'server-mail-full': 40 }[given]
+          : 0,
+      },
+      (_, index) => ({
+        kind: 'confirm' as const,
+        mailbox:
+          given === 'mailbox-full'
+            ? `${PEOPLE.owner}@example.com`
+            : `${index}@example.com`,
+        at: Date.now(),
+      }),
+    )
     const project = (
       id: string,
       state: MockProject['state'],

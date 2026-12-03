@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto'
 
 import { getDataSource } from '@/connector/data-source'
 import { Project } from '@/entity/project'
+import { SummaryMailSent } from '@/entity/summary-mail-sent'
 import { User } from '@/entity/user'
 import { IMailSettings } from '@/model/config'
 import { ILogger } from '@/model/logging'
@@ -56,6 +57,8 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
   async before() {
     await super.before()
     this.outbox.clear()
+    // The server's own budget runs across tests, as it does across accounts.
+    await getDataSource().getRepository(SummaryMailSent).clear()
     // Self-hosted, where no plan limits anything; the tests of the plan
     // rule say where they are.
     this.parameters.entitlementSecret = ''
@@ -1537,5 +1540,121 @@ export class SummaryEmailControllerTest extends BaseControllerTest {
     )
     expect(await this.ticks(owner)).to.deep.equal(['daily', 'weekly'])
     expect((await this.stored(owner)).confirmedEmail).to.equal(undefined)
+  }
+
+  private mailRows() {
+    return getDataSource().getRepository(SummaryMailSent)
+  }
+
+  /** Accounts are free to make: a mailbox has a limit whoever asks. */
+  @test()
+  @timeout(20000)
+  async oneMailboxGetsFiveConfirmationLinksADayWhoeverAsks() {
+    // Six accounts, one mailbox, spelled in ways that all reach it.
+    for (const email of [
+      'victim@example.com',
+      'Victim@Example.com',
+      'VICTIM@example.com',
+      'victim+a@example.com',
+      'victim+b@example.com',
+    ]) {
+      const account = await this.walletAccount(email)
+
+      expect((await this.askConfirmation(account)).status, email).to.equal(204)
+    }
+
+    const sixth = await this.walletAccount('victim@example.com')
+    const refused = await this.askConfirmation(sixth)
+
+    expect(refused.status).to.equal(429)
+    expect(refused.data).to.include({
+      name: 'SummaryConfirmLimitedException',
+      reason: 'address-cap',
+    })
+    expect(Number(refused.headers['retry-after'])).to.be.within(86000, 86400)
+    expect(this.outbox.sent).to.have.length(5)
+    // A refusal is not one of the account's five.
+    expect((await this.stored(sixth)).confirms ?? []).to.deep.equal([])
+
+    // Another mailbox is not held back, and the address is never stored.
+    const other = await this.walletAccount('someone@example.com')
+
+    expect((await this.askConfirmation(other)).status).to.equal(204)
+    expect(JSON.stringify(await this.mailRows().find())).to.not.match(
+      /example\.com|victim/i,
+    )
+
+    // A day later the mailbox may be sent one again, and old rows are gone.
+    await this.summaries.sendConfirmation(
+      await this.fresh(sixth),
+      { language: 'en' },
+      new Date(Date.now() + DAY + 60000),
+    )
+    expect(await this.mailRows().count()).to.equal(1)
+  }
+
+  @test()
+  @timeout(20000)
+  async theServerSendsFortyTestAndConfirmationEmailsADay() {
+    const owner = await this.subscriber()
+    const wallet = await this.walletAccount('ana@example.com')
+    const fill = (count: number) =>
+      this.mailRows().save(
+        Array.from({ length: count }, (_, index) => ({
+          kind: index % 2 ? ('test' as const) : ('confirm' as const),
+          addressHash: `someone-${index}`,
+          sentAt: new Date(Date.now() - HOUR),
+        })),
+      )
+
+    await fill(39)
+
+    // A test the mail server refuses gives its place back.
+    this.outbox.refuseNext(
+      Object.assign(new Error('Connection refused'), { code: 'ECONNECTION' }),
+    )
+    expect((await this.sendTest(owner)).status).to.equal(502)
+    expect(await this.mailRows().count()).to.equal(39)
+
+    // The last place, asked for twice at once, goes once.
+    const others = await Promise.all([
+      this.walletAccount('ben@example.com'),
+      this.walletAccount('cy@example.com'),
+    ])
+    const answers = await Promise.all(
+      others.map((other) => this.askConfirmation(other)),
+    )
+
+    expect(answers.map(({ status }) => status).sort()).to.deep.equal([204, 429])
+    expect(await this.mailRows().count()).to.equal(40)
+
+    const link = await this.askConfirmation(wallet)
+    const other = await this.subscriber()
+    const testEmail = await this.sendTest(other)
+
+    for (const refused of [link, testEmail]) {
+      expect(refused.status).to.equal(429)
+      expect(refused.data.reason).to.equal('server-cap')
+      expect(Number(refused.headers['retry-after'])).to.be.within(82000, 82800)
+    }
+
+    // Scheduled summaries are outside it: the job neither asks nor counts.
+    const project = await this.project(other, 'Scheduled')
+    const noon = Date.parse(`${yesterday(-24)}T12:00:00Z`) + 2 * DAY
+
+    await this.timeFixture.create(
+      project,
+      new Date(noon),
+      new Date(noon + HOUR),
+      other,
+    )
+    this.outbox.clear()
+    await this.container
+      .get<SummarySender>('SummarySender')
+      .run(new Date(noon + DAY))
+    expect(
+      this.outbox.sent.filter((mail) => mail.to === other.address),
+    ).to.not.have.length(0)
+    expect(await this.mailRows().count()).to.equal(40)
   }
 }

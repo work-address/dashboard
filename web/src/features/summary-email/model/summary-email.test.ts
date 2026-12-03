@@ -613,3 +613,23 @@ describe('the Dashboard’s line about summaries', () => {
     expect(shouldInviteToSummaries(tab({ blockedBy: 'no-email' }))).toBe(true)
   })
 })
+
+describe('the limits that are not the account’s own', () => {
+  it('are told in words of their own, for a link and for a test', () => {
+    const key = (message: { messageKey: string } | null) => message?.messageKey
+
+    expect(key(getSummaryConfirmationFailed({ kind: 'address-capped' }))).toBe(
+      'summaryEmails.confirm.addressCapped',
+    )
+    expect(key(getSummaryConfirmationFailed({ kind: 'server-capped' }))).toBe(
+      'summaryEmails.serverCapped',
+    )
+    expect(key(getSummaryTestFailed({ kind: 'server-capped' }))).toBe(
+      'summaryEmails.serverCapped',
+    )
+    for (const locale of [en, es, ja, ru, zh] as Record<string, string>[]) {
+      expect(locale['summaryEmails.confirm.addressCapped']).toBeTruthy()
+      expect(locale['summaryEmails.serverCapped']).toBeTruthy()
+    }
+  })
+})

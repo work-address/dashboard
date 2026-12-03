@@ -27,6 +27,9 @@ const LANGUAGES = new Set(['en', 'es', 'ja', 'ru', 'zh'])
 const EVERY_MS = 60_000
 /** And five emails in any 24 hours: `SummaryEmailManager.sendTest`. */
 const TESTS_A_DAY = 5
+/** Whoever asks: `SummaryMailBudget`. */
+const CONFIRMS_TO_MAILBOX = 5
+const SENDS_BY_SERVER = 40
 const DAY_MS = 86_400_000
 const HOUR_MS = 3_600_000
 
@@ -236,6 +239,57 @@ export function saveSummaryEmails(
   }
 }
 
+/** Letters' case and a `+tag` make no other mailbox. */
+const mailboxOf = (address: string) =>
+  address
+    .trim()
+    .toLowerCase()
+    .replace(/\+[^@]*(?=@)/, '')
+
+/**
+ * Refuses an email the API's `SummaryMailBudget` would: one mailbox gets five
+ * confirmation links in any 24 hours whoever asks, and the server sends 40
+ * test emails and links in all.
+ */
+function checkMail(
+  db: Db,
+  kind: 'test' | 'confirm',
+  address: string,
+  now: number,
+) {
+  db.summaryMail = db.summaryMail.filter(({ at }) => at > now - DAY_MS)
+
+  const what = kind === 'test' ? 'test' : 'confirmation'
+  const toMailbox = db.summaryMail.filter(
+    (mail) => mail.kind === 'confirm' && mail.mailbox === mailboxOf(address),
+  )
+  const wait = (counted: { at: number }[], limit: number) =>
+    Math.ceil((counted[counted.length - limit].at + DAY_MS - now) / 1000)
+
+  if (kind === 'confirm' && toMailbox.length >= CONFIRMS_TO_MAILBOX) {
+    throw new SummaryTestLimited(
+      'address-cap',
+      wait(toMailbox, CONFIRMS_TO_MAILBOX),
+      what,
+    )
+  }
+  if (db.summaryMail.length >= SENDS_BY_SERVER) {
+    throw new SummaryTestLimited(
+      'server-cap',
+      wait(db.summaryMail, SENDS_BY_SERVER),
+      what,
+    )
+  }
+}
+
+/** Counts one that went. */
+const spendMail = (
+  db: Db,
+  kind: 'test' | 'confirm',
+  address: string,
+  now: number,
+) => db.summaryMail.push({ kind, mailbox: mailboxOf(address), at: now })
+
 /**
  * "Send a test email": refused as the API refuses it, and otherwise counted
  * as one of the account's five in 24 hours. Nothing is sent. Answers the
@@ -283,6 +337,8 @@ export function sendSummaryTest(
     )
   }
 
+  checkMail(db, 'test', recipient(db, me).email ?? '', now)
+
   const sentAt = db.summaryTestAt[me.id]
 
   if (sentAt !== undefined && sentAt + EVERY_MS > now) {
@@ -293,6 +349,7 @@ export function sendSummaryTest(
   }
 
   db.summaryTestAt[me.id] = now
+  spendMail(db, 'test', recipient(db, me).email ?? '', now)
 
   return {
     ...me,
@@ -351,6 +408,8 @@ export function sendSummaryConfirmation(
     )
   }
 
+  checkMail(db, 'confirm', me.email, now)
+
   const sentAt = db.summaryConfirmAt[me.id]
 
   if (sentAt !== undefined && sentAt + EVERY_MS > now) {
@@ -362,6 +421,7 @@ export function sendSummaryConfirmation(
   }
 
   db.summaryConfirmAt[me.id] = now
+  spendMail(db, 'confirm', me.email, now)
 
   return {
     ...me,
@@ -381,14 +441,14 @@ export function unknownSummaryLink(): never {
 }
 
 /**
- * One of the two limits on a test email or a confirmation link, with when
- * the next may go.
+ * One of the limits on a test email or a confirmation link, with when the
+ * next may go.
  */
 export class SummaryTestLimited extends DemoHttpError {
   retryAfterSeconds: number
 
   constructor(
-    reason: 'too-soon' | 'daily-cap',
+    reason: 'too-soon' | 'daily-cap' | 'address-cap' | 'server-cap',
     retryAfterSeconds: number,
     what: 'test' | 'confirmation' = 'test',
   ) {
@@ -396,9 +456,13 @@ export class SummaryTestLimited extends DemoHttpError {
 
     super(
       429,
-      reason === 'too-soon'
-        ? `You can send one ${each} a minute`
-        : `You can send five ${each}s in 24 hours`,
+      {
+        'too-soon': `You can send one ${each} a minute`,
+        'daily-cap': `You can send five ${each}s in 24 hours`,
+        'address-cap': 'Too many confirmation links were sent to this address',
+        'server-cap':
+          'This server has sent all the test and confirmation emails it allows for now',
+      }[reason],
       reason,
       what === 'test'
         ? 'SummaryTestLimitedException'

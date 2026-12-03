@@ -44,6 +44,15 @@ describe('why a test email did not go', () => {
     ).toEqual({ kind: 'capped' })
   })
 
+  it('reads the mailbox’s and the server’s own limits apart', () => {
+    expect(
+      toSummaryTestFailure(refusal(429, { reason: 'address-cap' })),
+    ).toEqual({ kind: 'address-capped' })
+    expect(
+      toSummaryTestFailure(refusal(429, { reason: 'server-cap' })),
+    ).toEqual({ kind: 'server-capped' })
+  })
+
   it('reads an account no summary can go to as blocked', () => {
     expect(
       toSummaryTestFailure(

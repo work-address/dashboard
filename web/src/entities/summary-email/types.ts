@@ -86,6 +86,10 @@ export type SummaryTestRequest = {
 export type SummaryTestFailure =
   | { kind: 'too-soon' }
   | { kind: 'capped' }
+  /** The mailbox had its confirmation links for the day, whoever asked. */
+  | { kind: 'address-capped' }
+  /** The server had its test and confirmation emails for the day. */
+  | { kind: 'server-capped' }
   | { kind: 'blocked' }
   | { kind: 'refused'; reason: string }
   | { kind: 'failed' }
