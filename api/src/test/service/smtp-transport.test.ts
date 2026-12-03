@@ -113,4 +113,49 @@ export class SmtpTransportTest {
     this.server = new SmtpServerFixture()
     await this.server.start()
   }
+
+  @test()
+  aLoginGoesOnlyOverAnEncryptedConnection() {
+    for (const url of [
+      'smtp://resend:re_secret@smtp.resend.com:587',
+      'smtp://user@mail.example.com',
+      'smtp://user:pass@127.0.0.1.example.com',
+      'smtp://user:pass@10.0.0.5:25',
+    ]) {
+      expect(SmtpTransport.needsTls(url), url).to.equal(true)
+    }
+    for (const url of [
+      'smtps://resend:re_secret@smtp.resend.com:465',
+      // No login to read.
+      'smtp://relay.internal:25',
+      'smtp://user:pass@localhost:1025',
+      'smtp://user:pass@127.0.0.1:1025',
+      'smtp://user:pass@[::1]:1025',
+    ]) {
+      expect(SmtpTransport.needsTls(url), url).to.equal(false)
+    }
+  }
+
+  /** As when someone on the way hides that the mail server offers it. */
+  @test()
+  @timeout(15000)
+  async aMailServerThatOffersNoEncryptionIsNotGivenTheLogin() {
+    this.server = new SmtpServerFixture()
+
+    const port = await this.server.start()
+    const { needsTls } = SmtpTransport
+
+    // This machine, taken for one elsewhere.
+    SmtpTransport.needsTls = () => true
+    try {
+      expect(
+        await this.failure(
+          this.transport(`smtp://resend:re_secret@127.0.0.1:${port}`),
+        ),
+      ).to.have.property('code', 'ETLS')
+    } finally {
+      SmtpTransport.needsTls = needsTls
+    }
+    expect(this.server.sessions).to.have.length(0)
+  }
 }

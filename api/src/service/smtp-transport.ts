@@ -18,6 +18,23 @@ const SILENCE_TIMEOUT_MS = 20_000
  */
 @injectable()
 export class SmtpTransport implements IMailTransport {
+  /**
+   * Whether an `smtp://` connection must turn encrypted before anything is
+   * said over it: always when it carries a login, which someone on the way
+   * could otherwise read by hiding that the mail server offers encryption.
+   * Not to this machine itself, where there is no way to be on. `smtps://`
+   * is encrypted from the start.
+   */
+  public static needsTls(smtpUrl: string): boolean {
+    const { protocol, hostname, username, password } = new URL(smtpUrl)
+
+    return (
+      protocol === 'smtp:' &&
+      Boolean(username || password) &&
+      !/^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i.test(hostname)
+    )
+  }
+
   @inject('parameters')
   protected parameters: IConfigParameters
 
@@ -28,6 +45,7 @@ export class SmtpTransport implements IMailTransport {
 
     const transporter = nodemailer.createTransport({
       url: settings.smtpUrl,
+      requireTLS: SmtpTransport.needsTls(settings.smtpUrl),
       connectionTimeout: CONNECT_TIMEOUT_MS,
       greetingTimeout: CONNECT_TIMEOUT_MS,
       socketTimeout: SILENCE_TIMEOUT_MS,

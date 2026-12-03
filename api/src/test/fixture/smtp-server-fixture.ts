@@ -108,6 +108,8 @@ export class SmtpServerFixture {
       socket.write('354 End data with <CR><LF>.<CR><LF>\r\n')
 
       return true
+    } else if (command === 'STARTTLS') {
+      socket.write('502 5.5.1 Not offered here\r\n')
     } else if (command === 'QUIT') {
       socket.end('221 2.0.0 Bye\r\n')
     } else {
