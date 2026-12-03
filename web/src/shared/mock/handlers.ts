@@ -552,7 +552,8 @@ export const handlers: HttpHandler[] = [
     '/auth/status',
     ({ me, request }) =>
       isSignedIn(request)
-        ? shapeUser(me)
+        ? // The demo is the hosted service, where Premium is sold.
+          { ...shapeUser(me), billing: true }
         : new HttpResponse(null, { status: 200 }),
     { auth: false },
   ),

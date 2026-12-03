@@ -13,6 +13,9 @@ import { saveProfileMutation } from './profile.mutations'
 
 import type { baseApi } from '@/shared'
 
+/** Who is signed in, as `/auth/status` answers. */
+type SignedInUser = baseApi.User & Partial<baseApi.SignedInUserDto>
+
 export const $authenticated = createStore(
   Boolean(localStorage.getItem(LOCAL_STORAGE_AUTH_KEY)),
 )
@@ -32,7 +35,7 @@ export const $lastSignInMethod = createStore<SignInMethod | null>(
   .on(loginEthFx.done, () => 'wallet')
   .on(loginGoogleFx.done, () => 'google')
 
-export const $user = createStore<baseApi.User | null>(null)
+export const $user = createStore<SignedInUser | null>(null)
   .on(fetchStatusFx.doneData, (_, user) => user)
   .on(saveProfileMutation.finished.success, (state, { params: user }) => ({
     ...state,
@@ -43,6 +46,22 @@ export const $user = createStore<baseApi.User | null>(null)
     email: user.email === undefined ? state?.email : user.email,
   }))
   .reset(logout)
+
+/**
+ * The signed-in account's plan (GLOSSARY.md), null until it is known. Read this
+ * and not `user.premium`, which is never set on a self-hosted server.
+ */
+export const $plan = $user.map((user) => {
+  if (!user) {
+    return null
+  }
+
+  if (!user.billing) {
+    return 'self-hosted'
+  }
+
+  return user.premium ? 'premium' : 'free'
+})
 
 export const $initialized = createStore(false).on(setInitialized, () => true)
 

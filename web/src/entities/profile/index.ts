@@ -140,6 +140,7 @@ export {
   $initialized,
   $lastSignInMethod,
   $pending,
+  $plan,
   $signedOutOnPurpose,
   $user,
 } from './profile.stores'

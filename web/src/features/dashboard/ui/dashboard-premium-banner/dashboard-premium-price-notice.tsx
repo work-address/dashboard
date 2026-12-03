@@ -8,24 +8,24 @@ import {
 
 import { PremiumMessage } from './premium-message'
 
-import { $user } from '@/entities/profile'
+import { $plan } from '@/entities/profile'
 import { premiumFreeUntilText } from '@/shared'
 
 /**
  * Tells an owner who has Premium for nothing that it becomes paid, and when.
- * Gone by itself on that day. Only billing sets the premium flag, and a
- * self-hosted server has no billing, so this never appears on one.
+ * Gone by itself on that day. Never on a self-hosted server, which has no
+ * billing and charges nobody.
  */
 export const DashboardPremiumPriceNotice = () => {
   const { t, i18n } = useTranslation()
-  const { user, dismissed, dismiss } = useUnit({
-    user: $user,
+  const { plan, dismissed, dismiss } = useUnit({
+    plan: $plan,
     dismissed: $premiumPriceNoticeDismissed,
     dismiss: dismissPremiumPriceNotice,
   })
   const freeUntil = premiumFreeUntilText(i18n.language)
 
-  if (!user?.premium || !freeUntil || dismissed) {
+  if (plan !== 'premium' || !freeUntil || dismissed) {
     return null
   }
 

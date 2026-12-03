@@ -11,7 +11,7 @@ import { Link, useLocation } from 'react-router-dom'
 import styled from 'styled-components'
 import { match } from 'ts-pattern'
 
-import { $authenticated, $user, signOut } from '@/entities/profile'
+import { $authenticated, $plan, $user, signOut } from '@/entities/profile'
 import { showPremiumBanner } from '@/features/dashboard'
 import { $canSeeTeam, fetchTeam } from '@/features/team'
 import {
@@ -60,6 +60,7 @@ export const Sidebar = () => {
   const isMobile = useBreakpoint('isMobile')
   const {
     user,
+    plan,
     authenticated,
     signOutEvent,
     showBanner,
@@ -67,6 +68,7 @@ export const Sidebar = () => {
     fetchTeamEvent,
   } = useUnit({
     user: $user,
+    plan: $plan,
     authenticated: $authenticated,
     signOutEvent: signOut,
     showBanner: showPremiumBanner,
@@ -193,14 +195,11 @@ export const Sidebar = () => {
         </WithTooltip>
         {/* A sibling of the link, not inside it: the badge is a button, and
             nesting one in an anchor is invalid HTML. */}
-        {schema === routes.profile.schema &&
-          user &&
-          !user.premium &&
-          !collapsed && (
-            <RowBadge>
-              <NoPremiumBadge onClick={revealPremiumBanner} />
-            </RowBadge>
-          )}
+        {schema === routes.profile.schema && plan === 'free' && !collapsed && (
+          <RowBadge>
+            <NoPremiumBadge onClick={revealPremiumBanner} />
+          </RowBadge>
+        )}
       </Row>
     )
   }

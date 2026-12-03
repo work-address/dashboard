@@ -1,5 +1,6 @@
 import { faker } from '@faker-js/faker'
 import { expect } from 'chai'
+import { instanceToPlain } from 'class-transformer'
 import axios from 'axios'
 import { Effect } from 'effect'
 import jwt from 'jsonwebtoken'
@@ -432,6 +433,53 @@ export class AuthControllerTest extends BaseControllerTest {
     expect(res.data!.email).to.be.equal(user.email)
     expect(res.data!.id).to.be.equal(user.id)
     expect(res.data!.roles).to.deep.equal(user.roles)
+  }
+
+  @test()
+  async status_saysWhetherThisServerHasBilling() {
+    const user = await this.userFixture.createUser()
+    const status = async () => {
+      const res = await authControllerStatus({
+        client: this.apiClient(),
+        headers: { Authorization: this.authenticator.generateJwtToken(user) },
+        throwOnError: true,
+      })
+
+      return res.data!
+    }
+    const secret = this.parameters.entitlementSecret
+
+    try {
+      this.parameters.entitlementSecret = 'secret'
+      const hosted = await status()
+      expect(hosted.billing).to.equal(true)
+      expect(hosted.premium).to.equal(false)
+
+      // Without billing nobody has bought Premium, so the flag stays unset.
+      this.parameters.entitlementSecret = ''
+      const selfHosted = await status()
+      expect(selfHosted.billing).to.equal(false)
+      expect(selfHosted.premium).to.equal(false)
+    } finally {
+      this.parameters.entitlementSecret = secret
+    }
+  }
+
+  @test()
+  async status_addsOnlyBillingToWhatAUserExposes() {
+    const user = await this.userFixture.createUser()
+    const res = await authControllerStatus({
+      client: this.apiClient(),
+      headers: { Authorization: this.authenticator.generateJwtToken(user) },
+      throwOnError: true,
+    })
+    const exposed = instanceToPlain(user, { groups: ['search', 'me'] })
+
+    expect(Object.keys(res.data!)).to.include('billing')
+    expect([...Object.keys(exposed), 'billing']).to.include.members(
+      Object.keys(res.data!),
+    )
+    expect(res.data).to.not.have.any.keys('googleSub', 'keptWorkers')
   }
 
   @test()

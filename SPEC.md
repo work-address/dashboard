@@ -392,7 +392,9 @@ Premium also governs **how long recorded time is kept**. On the hosted service a
 unpaid workspace hides timelogs and agent runs at 14 days, and upgrading restores
 them; paying converts the whole workspace so nothing rotates. Hosted screenshots
 are kept for 12 months at most. A self-hosted instance is unconditionally entitled
-— unlimited seats, no rotation (see `service/entitlement.ts`).
+— unlimited seats, no rotation (see `service/entitlement.ts`). Its accounts never
+get the premium flag, so `/auth/status` also says whether the server has billing,
+and the dashboard offers Premium, and names its price, only where it does.
 
 Hiding is done to the stored rows, in one place (`service/kept-history.ts`): a
 project is settled after every write to it and before it is read, on a read at

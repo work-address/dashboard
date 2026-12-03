@@ -326,6 +326,38 @@ export type AuthMethodsDto = {
     googleClientId?: string;
 };
 
+export type SignedInUserDto = {
+    billing: boolean;
+    id?: string;
+    createdAt?: string | string;
+    updatedAt?: string | string;
+    address?: string;
+    connectedWallet?: string | null;
+    email?: string | null;
+    phone?: string;
+    name?: string;
+    title?: string;
+    company?: string;
+    bio?: string;
+    rate?: string;
+    skills?: string;
+    facebook?: string;
+    linkedIn?: string;
+    twitter?: string;
+    instagram?: string;
+    youtube?: string;
+    telegram?: string;
+    whatsapp?: string;
+    tz?: string;
+    city?: string;
+    country?: string;
+    roles?: Array<'ROLE_USER' | 'ROLE_ADMIN'>;
+    premium?: boolean;
+    readonly payWallet?: string | null;
+    readonly contactEmail?: string | null;
+    lastSeenAt?: unknown;
+};
+
 export type AuthNonceRequestDto = {
     address: string;
 };
@@ -818,6 +850,36 @@ export type UserWritable = {
     id?: string;
     createdAt?: string | string;
     updatedAt?: string | string;
+};
+
+export type SignedInUserDtoWritable = {
+    billing: boolean;
+    id?: string;
+    createdAt?: string | string;
+    updatedAt?: string | string;
+    address?: string;
+    connectedWallet?: string | null;
+    email?: string | null;
+    phone?: string;
+    name?: string;
+    title?: string;
+    company?: string;
+    bio?: string;
+    rate?: string;
+    skills?: string;
+    facebook?: string;
+    linkedIn?: string;
+    twitter?: string;
+    instagram?: string;
+    youtube?: string;
+    telegram?: string;
+    whatsapp?: string;
+    tz?: string;
+    city?: string;
+    country?: string;
+    roles?: Array<'ROLE_USER' | 'ROLE_ADMIN'>;
+    premium?: boolean;
+    lastSeenAt?: unknown;
 };
 
 /**
@@ -1563,7 +1625,7 @@ export type AuthControllerStatusData = {
 };
 
 export type AuthControllerStatusResponses = {
-    200: User;
+    200: SignedInUserDto;
 };
 
 export type AuthControllerStatusResponse = AuthControllerStatusResponses[keyof AuthControllerStatusResponses];

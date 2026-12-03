@@ -1,4 +1,13 @@
-import { IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator'
+import { Exclude, Expose } from 'class-transformer'
+import {
+  IsBoolean,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+} from 'class-validator'
+
+import { User } from '@/entity/user'
 
 const EVM_ADDRESS = /^0[Xx][\dA-Fa-f]{40}$/
 
@@ -31,6 +40,22 @@ export class AuthMethodsDto {
   @IsString()
   @IsOptional()
   googleClientId?: string
+}
+
+/**
+ * The signed-in user, with what the dashboard needs to know of this server.
+ * `@Exclude` is not inherited: without its own, every column of the user that
+ * is kept private would be sent.
+ */
+@Exclude()
+export class SignedInUserDto extends User {
+  /**
+   * Whether this server sells Premium. Without it `premium` says nothing: a
+   * self-hosted server never sets it and limits nobody.
+   */
+  @Expose({ groups: ['me'] })
+  @IsBoolean()
+  billing: boolean
 }
 
 export class AuthNonceRequestDto {

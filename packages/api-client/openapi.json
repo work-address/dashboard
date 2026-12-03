@@ -1461,6 +1461,132 @@
         },
         "type": "object"
       },
+      "SignedInUserDto": {
+        "properties": {
+          "billing": {
+            "type": "boolean"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "oneOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "format": "date-time",
+                "type": "string"
+              }
+            ]
+          },
+          "updatedAt": {
+            "oneOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "format": "date-time",
+                "type": "string"
+              }
+            ]
+          },
+          "address": {
+            "type": "string"
+          },
+          "connectedWallet": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "bio": {
+            "type": "string"
+          },
+          "rate": {
+            "type": "string"
+          },
+          "skills": {
+            "type": "string"
+          },
+          "facebook": {
+            "type": "string"
+          },
+          "linkedIn": {
+            "type": "string"
+          },
+          "twitter": {
+            "type": "string"
+          },
+          "instagram": {
+            "type": "string"
+          },
+          "youtube": {
+            "type": "string"
+          },
+          "telegram": {
+            "type": "string"
+          },
+          "whatsapp": {
+            "type": "string"
+          },
+          "tz": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "enum": [
+                "ROLE_USER",
+                "ROLE_ADMIN"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "premium": {
+            "type": "boolean"
+          },
+          "payWallet": {
+            "type": "string",
+            "nullable": true,
+            "readOnly": true
+          },
+          "contactEmail": {
+            "type": "string",
+            "nullable": true,
+            "readOnly": true
+          },
+          "lastSeenAt": {}
+        },
+        "type": "object",
+        "required": [
+          "billing"
+        ]
+      },
       "AuthNonceRequestDto": {
         "properties": {
           "address": {
@@ -4492,7 +4618,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/User"
+                  "$ref": "#/components/schemas/SignedInUserDto"
                 }
               }
             },

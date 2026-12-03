@@ -20,10 +20,11 @@ import {
   AuthMethodsDto,
   AuthNonceRequestDto,
   AuthRefreshTokenDto,
+  SignedInUserDto,
 } from '@/model/dto/auth'
-import { User } from '@/entity/user'
 import { App } from '@/app/app'
 import { Authenticator } from '@/service/auth/authenticator'
+import { Entitlement } from '@/service/entitlement'
 import { UserManager } from '@/service/user-manager'
 import { UserRepository } from '@/repository/user-repository'
 import { IConfigParameters } from '@/model/config'
@@ -54,12 +55,14 @@ export class AuthController {
   protected userManager: UserManager
   protected userRepository: UserRepository
   protected parameters: IConfigParameters
+  protected entitlement: Entitlement
 
   constructor() {
     this.userManager = App.container.get('UserManager')
     this.userRepository = App.container.get('UserRepository')
     this.authenticator = App.container.get('Authenticator')
     this.parameters = App.container.get('parameters')
+    this.entitlement = App.container.get('Entitlement')
   }
 
   @OpenAPIExtended({
@@ -167,20 +170,24 @@ export class AuthController {
   @OpenAPIExtended({
     summary: 'Current user from JWT',
     optionalAuthorizationHeader: true,
-    response: { schema: User, transformGroups: ['search', 'me'] },
+    response: { schema: SignedInUserDto, transformGroups: ['search', 'me'] },
   })
   @Get('/status')
-  public async status(@Req() req: express.Request): Promise<User | null> {
+  public async status(
+    @Req() req: express.Request,
+  ): Promise<SignedInUserDto | null> {
     const token = req.headers.authorization as string
     const user = await runPromise(this.authenticator.getUserFromJwtToken(token))
 
-    if (user) {
-      // Best effort: a failed write must not sign anyone out.
-      await runPromise(
-        Effect.ignore(this.userRepository.touchLastSeen(user.id)),
-      )
+    if (!user) {
+      return null
     }
 
-    return user
+    // Best effort: a failed write must not sign anyone out.
+    await runPromise(Effect.ignore(this.userRepository.touchLastSeen(user.id)))
+
+    return Object.assign(new SignedInUserDto(), user, {
+      billing: this.entitlement.isSaaS(),
+    })
   }
 }

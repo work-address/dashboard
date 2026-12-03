@@ -8,18 +8,18 @@ import {
 
 import { PremiumMessage } from './premium-message'
 
-import { $user } from '@/entities/profile'
+import { $plan } from '@/entities/profile'
 import { FREE_RETENTION_DAYS, premiumFreeUntilText } from '@/shared'
 
 export const DashboardPremiumBanner = () => {
   const { t, i18n } = useTranslation()
-  const { user, collapsed, toggleCollapsed } = useUnit({
-    user: $user,
+  const { plan, collapsed, toggleCollapsed } = useUnit({
+    plan: $plan,
     collapsed: $premiumBannerCollapsed,
     toggleCollapsed: togglePremiumBanner,
   })
 
-  if (user?.premium) {
+  if (plan !== 'free') {
     return null
   }
 
