@@ -1,6 +1,6 @@
 {
   "name": "@work-address/agent-tracking-contract",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Versioned Work Address agent event contract",
   "type": "module",
   "license": "MIT",

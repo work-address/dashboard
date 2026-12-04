@@ -1,16 +1,14 @@
 # Server runtime adapters — qualification status
 
 Checked against `app/docs/agent-time-tracking.md` and `agent-data-sources.md` on
-2026-10-17. These are **experimental collector integrations**, not completed billing
-support. The ingest API (`POST /agent-tracking/events`) is in place; wait
-subtraction and Windows qualification remain separate work. Since
-2026-11-14 the [live check](#live-check) has passed, with an emulated model, for
-Claude Code 2.1.211, Codex 0.169.0, Kimi Code 0.38.0 and 2.6.2 and OpenClaw
-2026.10.4; Hermes Agent 2026.9.24 failed interruption. Collector 0.2.0 is on npm since
-2026-12-04. All stay experimental until their status is changed in
-`agent-tracking-contract/src/support.ts` ([how](#live-check)); Hermes Agent also needs
-an interruption recorded. Other tests use synthetic metadata fixtures
-derived from the linked contracts.
+2026-10-17; statuses as of 2026-12-04. **Claude Code, Codex, OpenClaw and Kimi Code are
+available on servers** from collector 0.2.1: their [live check](#live-check) passed on
+2026-11-14, with an emulated model, on Claude Code 2.1.211, Codex 0.169.0, OpenClaw
+2026.10.4 and Kimi Code 0.38.0 and 2.6.2. **Hermes Agent is experimental**: 2026.9.24
+failed interruption, and it needs an interruption recorded. The ingest API
+(`POST /agent-tracking/events`) is in place; wait subtraction and Windows qualification
+remain separate work. Other tests use synthetic metadata fixtures derived from the
+linked contracts.
 
 Keep these packages in the app monorepo: they share the versioned contract, durable
 queue, tests and release checks. Hermes needs a small Python distribution; it does
@@ -25,7 +23,7 @@ Node collector rather than loading Node's SQLite module into Bun.
 | Codex headless hooks | Native turn IDs, provisional `Stop`, `Interrupt` cancellation; `SessionEnd` inside a turn fails it (an API error sends nothing else) | Checked live on 0.169.0 with an emulated model; successful Stop stays provisional |
 | Codex `exec --json` | Live `thread.started`, `turn.started/completed/failed`; per-launch run identity; disconnect remains unknown | Partial; receipt-time measurement, no replay/native timestamps or wait accounting |
 | Current Kimi Code | `TurnStarted` of `user` and `task` turns (the prompt of a `user` turn; turn ids are numbers per session); system-triggered turns left out; `StopFailure` and `Interrupt`; the end of every turn read from Kimi's own session store (`turn.ended`), since 2.x fires no `Stop` | Checked live on 0.38.0 and 2.6.2 with an emulated model; no waits or child attribution; a headless `kimi -p` killed by a signal leaves its turn open |
-| Kimi Code Server API | Explicit unavailable registry entry; hook transport above is experimental | Installed `/openapi.json` and `/asyncapi.json` and replay/epoch fixtures required. Collector does not poll APIs that might resume work |
+| Kimi Code Server API | Explicit unavailable registry entry; use the hook transport above | Installed `/openapi.json` and `/asyncapi.json` and replay/epoch fixtures required. Collector does not poll APIs that might resume work |
 | OpenCode server | JS plugin forwards allowlisted status; busy/idle/error become running/unknown observations | Partial **observation only**, no qualified run boundaries and no billable elapsed-time claim; no replay/child attribution |
 | Claude Cowork | Explicit unavailable registry entry | Its cloud hook payload, executable deployment, credentials and delivery at VM teardown need qualification. Use the existing manual timer; Claude Code payloads are not assumed interchangeable |
 | Legacy Kimi CLI | Explicit unavailable registry entry, separate from current Kimi | Optional route needs negotiated Wire version and launched-session fixtures; not implemented |
@@ -35,9 +33,11 @@ Node collector rather than loading Node's SQLite module into Bun.
 `agent-tracker adapters` exposes the same statuses without requiring credentials.
 The label each agent shows, "Available" or "Experimental", comes from the shared
 support list in `@work-address/agent-tracking-contract` (`src/support.ts`), which
-the dashboard and address.work read too. Native hook/stream adapters require
-explicit `WORK_ADDRESS_EXPERIMENTAL_ADAPTERS=1` until their agent is `available`
-on servers in that list; see [Live check](#live-check). Set `WORK_ADDRESS_RUNTIME_VERSION` to the
+the dashboard and address.work read too. The Claude Code, Codex and Kimi Code
+adapters need no switch from collector 0.2.1; collector 0.2.0 and earlier still need
+`WORK_ADDRESS_EXPERIMENTAL_ADAPTERS=1` for them. Hermes Agent and OpenCode need it in
+every version, because neither is `available` on servers in that list; see
+[Live check](#live-check). The OpenClaw plugin has no switch. Set `WORK_ADDRESS_RUNTIME_VERSION` to the
 installed runtime version (or source commit); absent values are recorded as
 `unqualified`. This label is operator-supplied, not automatic version attestation.
 Schema matching and fixture tests do **not** establish compatibility with every
@@ -56,9 +56,10 @@ Export these variables into the **runtime's** environment:
 
 ```sh
 export WORK_ADDRESS_STATE_DIR=/absolute/private/collector-state
-export WORK_ADDRESS_EXPERIMENTAL_ADAPTERS=1
 # Replace with the actual installed version or source revision.
 export WORK_ADDRESS_RUNTIME_VERSION=your-runtime-version
+# Only for Hermes Agent and OpenCode, or with collector 0.2.0 and earlier:
+# export WORK_ADDRESS_EXPERIMENTAL_ADAPTERS=1
 ```
 
 Each agent's own steps follow; OpenClaw's are in its plugin's
@@ -118,7 +119,7 @@ Install the plugin with pip in the same Python environment as Hermes:
 pip install work-address-hermes
 ```
 
-The collector also ships a copy, which the dashboard's install command uses:
+The dashboard's install command does the same. The collector also ships a copy:
 `pip install "$(npm root -g)/@work-address/agent-tracker/bridges/hermes"`. The plugin is
 published to PyPI by pushing the tag `work-address-hermes-v<version>`
 (`.github/workflows/hermes-publish.yml`, PyPI trusted publishing);
@@ -130,7 +131,8 @@ Turn the plugin on, then start a new Hermes session:
 hermes plugins enable work-address --no-allow-tool-override
 ```
 
-This adds `work-address` to `plugins.enabled` in Hermes configuration. The plugin only
+Hermes Agent is experimental, so set `WORK_ADDRESS_EXPERIMENTAL_ADAPTERS=1` in its
+environment. The command adds `work-address` to `plugins.enabled` in Hermes configuration. The plugin only
 observes, so it needs no permission to replace tools. The plugin collector 0.1.1 ships
 does not load in Hermes 0.19.0 and earlier ("no register() function"): update Hermes or
 the collector. The pip entry point names the module, whose `register` adds three callbacks accepting

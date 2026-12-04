@@ -5,7 +5,7 @@ import {
 } from '@work-address/agent-tracking-contract'
 
 export const OPENCLAW_VERSION = '2026.10.4'
-export const ADAPTER_VERSION = '0.2.0'
+export const ADAPTER_VERSION = '0.2.1'
 export interface AdapterOptions {
   instanceId: string
   projectId: string

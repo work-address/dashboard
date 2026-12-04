@@ -1,5 +1,5 @@
 {
-  "checkedOn": "2026-11-14",
+  "checkedOn": "2026-12-04",
   "agents": [
     {
       "product": "claude-code",
@@ -9,7 +9,7 @@
         "since": "2.1.286"
       },
       "servers": {
-        "status": "experimental",
+        "status": "available",
         "versions": [
           "2.1.211"
         ],
@@ -32,7 +32,7 @@
         "since": "0.162.0"
       },
       "servers": {
-        "status": "experimental",
+        "status": "available",
         "versions": [
           "0.169.0"
         ],
@@ -54,7 +54,7 @@
         "status": "none"
       },
       "servers": {
-        "status": "experimental",
+        "status": "available",
         "versions": [
           "2026.10.4"
         ],
@@ -85,7 +85,7 @@
         ],
         "install": [
           "npm install -g @work-address/agent-tracker",
-          "pip install \"$(npm root -g)/@work-address/agent-tracker/bridges/hermes\""
+          "pip install work-address-hermes"
         ],
         "guide": "packages/agent-tracker/SERVER-RUNTIMES.md#hermes-agent"
       }
@@ -97,7 +97,7 @@
         "status": "none"
       },
       "servers": {
-        "status": "experimental",
+        "status": "available",
         "versions": [
           "0.38.0",
           "2.6.2"

@@ -1,10 +1,10 @@
 {
   "product": "openclaw",
   "runtimeVersion": "2026.10.4",
-  "adapterVersion": "0.2.0",
+  "adapterVersion": "0.2.1",
   "mode": "fixed",
-  "status": "experimental",
-  "verification": "Published npm SDK declarations, synthetic fixtures, and a live check passed 2026-11-14 on 2026.10.4 with an emulated model (success, failure, interruption, two runs at once); fixtures in packages/agent-tracker/test/live/openclaw/2026.10.4 replayed in CI; Experimental until 0.2.0 is published to npm",
+  "status": "available",
+  "verification": "Published npm SDK declarations, synthetic fixtures, and a live check passed 2026-11-14 on 2026.10.4 with an emulated model (success, failure, interruption, two runs at once); fixtures in packages/agent-tracker/test/live/openclaw/2026.10.4 replayed in CI; published to npm since 0.2.0",
   "source": "openclaw/plugin-sdk/diagnostic-runtime:onInternalDiagnosticEvent (metadata only, trusted core events)",
   "events": [
     "run.started",

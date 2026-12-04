@@ -319,6 +319,35 @@ test('capture state and queue writes roll back together if event validation fail
     emitEvent(c.queue, { ...c.queue.batch()[0], response: 'PRIVATE' }),
   )
 })
+test('an agent available on servers is recorded without the experimental switch', (t) => {
+  const c = context(t)
+  const result = spawnSync(
+    process.execPath,
+    [resolve('dist/cli.js'), 'hook', 'claude-code'],
+    {
+      input: JSON.stringify({
+        session_id: 's',
+        hook_event_name: 'UserPromptSubmit',
+        prompt: 'Tidy the logs',
+      }),
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        NODE_NO_WARNINGS: '1',
+        WORK_ADDRESS_STATE_DIR: c.dir,
+        WORK_ADDRESS_EXPERIMENTAL_ADAPTERS: '0',
+        WORK_ADDRESS_HOOK_UPLOAD: '0',
+      },
+      timeout: 3000,
+    },
+  )
+  assert.equal(result.status, 0)
+  assert.equal(result.stderr, '')
+  assert.deepEqual(
+    c.queue.batch().map((e) => e.eventType),
+    ['run.started'],
+  )
+})
 test('command hook fails open, bounds stdin and requires explicit experimental opt-in', (t) => {
   const c = context(t)
   const run = (input, enabled = true) =>

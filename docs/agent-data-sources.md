@@ -9,7 +9,7 @@ Reference for [agent-time-tracking.md](agent-time-tracking.md): what each AI age
 - **Reported:** stated by a third party (for example a competitor's release notes).
 - **Unverified:** expected but not yet confirmed; Phase 0 must check it.
 
-The tables below are research; nothing in them was qualified by our own conformance tests. Since then (as of 15 November 2026): the desktop app reads Claude Code (from 2.1.286) and Codex (from 0.162.0) from their local logs, and the server collector's live checks, with the model emulated and the agent and its hooks or plugin real, passed on Claude Code 2.1.211, Codex 0.169.0, Kimi Code 0.38.0 and 2.6.2 and OpenClaw 2026.10.4; Hermes Agent 2026.9.24 failed the interruption check. Every agent is still Experimental on servers. Current status: `packages/agent-tracking-contract/src/support.ts` and [SERVER-RUNTIMES.md](../packages/agent-tracker/SERVER-RUNTIMES.md).
+The tables below are research; nothing in them was qualified by our own conformance tests. Since then (as of 15 November 2026): the desktop app reads Claude Code (from 2.1.286) and Codex (from 0.162.0) from their local logs, and the server collector's live checks, with the model emulated and the agent and its hooks or plugin real, passed on Claude Code 2.1.211, Codex 0.169.0, Kimi Code 0.38.0 and 2.6.2 and OpenClaw 2026.10.4; Hermes Agent 2026.9.24 failed the interruption check. On servers Claude Code, Codex, OpenClaw and Kimi Code are Available since 4 December 2026 (collector 0.2.1) and Hermes Agent is Experimental. Current status: `packages/agent-tracking-contract/src/support.ts` and [SERVER-RUNTIMES.md](../packages/agent-tracker/SERVER-RUNTIMES.md).
 
 ## 1. Coding tools on the worker's machine
 

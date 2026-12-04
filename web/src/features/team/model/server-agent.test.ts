@@ -72,10 +72,13 @@ describe('SERVER_PRODUCTS', () => {
 })
 
 describe('serverStatus', () => {
-  it('says experimental until an agent passed its live check', () => {
-    expect(SERVER_PRODUCTS.map(serverStatus)).toEqual(
-      SERVER_PRODUCTS.map(() => 'experimental'),
-    )
+  it('is available for all but Hermes Agent, whose live check failed', () => {
+    expect(
+      SERVER_PRODUCTS.filter(
+        (product) => serverStatus(product) !== 'available',
+      ),
+    ).toEqual(['hermes'])
+    expect(serverStatus('hermes')).toBe('experimental')
   })
 })
 
@@ -85,7 +88,9 @@ describe('installCommand', () => {
       expect(installCommand(product)).toContain('@work-address/agent-tracker')
     }
     expect(installCommand('openclaw')).toContain('agent-tracker-openclaw')
-    expect(installCommand('hermes')).toContain('pip install')
+    expect(installCommand('hermes')).toContain(
+      'pip install work-address-hermes',
+    )
     expect(installCommand('kimi-code')).toContain('~/.kimi-code/config.toml')
   })
 })

@@ -177,7 +177,7 @@ function envelope(
       surface,
       instanceId: config.instanceId,
       ...(state.assignment ? { agent: state.assignment } : {}),
-      adapterVersion: '0.2.0',
+      adapterVersion: '0.2.1',
       runtimeVersion: options.runtimeVersion,
       epoch: state.epoch,
       sequence: state.sequence++,

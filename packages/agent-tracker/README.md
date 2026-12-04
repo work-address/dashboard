@@ -1,6 +1,6 @@
 # Work Address agent collector
 
-Shared library and `agent-tracker` CLI for experimental server runtime adapters.
+Shared library and `agent-tracker` CLI for server runtime adapters.
 See [server coverage, setup and qualification limits](SERVER-RUNTIMES.md). Requires Node
 22.16+ and built-in `node:sqlite`. No native addon installation is needed.
 
@@ -17,7 +17,8 @@ npm install -g @work-address/agent-tracker
   web Team page's **Add a server agent** issues the credential and shows this
   command with all three arguments filled in.
 - `agent-tracker adapters` prints the complete server support matrix.
-- `agent-tracker hook <product>` reads native hook JSON; experimental opt-in required.
+- `agent-tracker hook <product>` reads native hook JSON. Hermes Agent and OpenCode
+  are experimental and need `WORK_ADDRESS_EXPERIMENTAL_ADAPTERS=1`.
   Session boundaries and stops start a detached `sync`; in CI and cloud sandboxes
   `Stop` flushes first. `WORK_ADDRESS_HOOK_UPLOAD=0` turns this off (see
   SERVER-RUNTIMES.md).

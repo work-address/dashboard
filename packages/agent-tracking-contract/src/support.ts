@@ -64,7 +64,7 @@ const COLLECTOR = 'npm install -g @work-address/agent-tracker'
 const BRIDGES = '"$(npm root -g)/@work-address/agent-tracker/bridges'
 const RUNTIMES = 'packages/agent-tracker/SERVER-RUNTIMES.md'
 
-export const AGENT_SUPPORT_CHECKED_ON = '2026-11-14'
+export const AGENT_SUPPORT_CHECKED_ON = '2026-12-04'
 
 /** In the order the website and the dashboard list them. */
 export const AGENT_SUPPORT: AgentSupport[] = [
@@ -73,7 +73,7 @@ export const AGENT_SUPPORT: AgentSupport[] = [
     name: 'Claude Code',
     computer: { status: 'available', since: '2.1.286' },
     servers: {
-      status: 'experimental',
+      status: 'available',
       versions: ['2.1.211'],
       prompts: true,
       limits: ['no-waits', 'stop-provisional'],
@@ -86,7 +86,7 @@ export const AGENT_SUPPORT: AgentSupport[] = [
     name: 'Codex',
     computer: { status: 'available', since: '0.162.0' },
     servers: {
-      status: 'experimental',
+      status: 'available',
       versions: ['0.169.0'],
       prompts: true,
       limits: ['no-waits', 'stop-provisional'],
@@ -99,7 +99,7 @@ export const AGENT_SUPPORT: AgentSupport[] = [
     name: 'OpenClaw',
     computer: { status: 'none' },
     servers: {
-      status: 'experimental',
+      status: 'available',
       versions: ['2026.10.4'],
       prompts: false,
       limits: ['no-waits', 'pinned-version'],
@@ -117,8 +117,7 @@ export const AGENT_SUPPORT: AgentSupport[] = [
       versions: [],
       prompts: true,
       limits: ['no-waits', 'root-turns-only'],
-      // From the collector's own copy until work-address-hermes is on PyPI.
-      install: [COLLECTOR, `pip install ${BRIDGES}/hermes"`],
+      install: [COLLECTOR, 'pip install work-address-hermes'],
       guide: `${RUNTIMES}#hermes-agent`,
     },
   },
@@ -127,7 +126,7 @@ export const AGENT_SUPPORT: AgentSupport[] = [
     name: 'Kimi Code',
     computer: { status: 'none' },
     servers: {
-      status: 'experimental',
+      status: 'available',
       versions: ['0.38.0', '2.6.2'],
       prompts: true,
       limits: ['no-waits'],
