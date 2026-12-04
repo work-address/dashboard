@@ -54,7 +54,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/work-address/app.git",
+    "url": "git+https://github.com/work-address/dashboard.git",
     "directory": "packages/agent-tracking-contract"
   }
 }

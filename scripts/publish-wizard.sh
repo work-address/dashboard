@@ -202,11 +202,26 @@ run_wizard() {
 
 cd "$(dirname "$0")/.."   # the app repository's root
 TOTAL_STAGES=7
-REPO="work-address/app"
+# The repository's name on GitHub now: npm and PyPI match it exactly, and a publisher
+# set up under its former name, work-address/app, refuses every publish.
+REPO="work-address/dashboard"
 COLLECTOR=$(node -p "require('./packages/agent-tracker/package.json').version")
 HERMES=$(sed -n 's/^version = "\(.*\)"$/\1/p' packages/agent-tracker/bridges/hermes/pyproject.toml)
 NPM_TAG="agent-tracker-v$COLLECTOR"
 PYPI_TAG="work-address-hermes-v$HERMES"
+
+# is_published TAG: whether any package that TAG publishes is already out.
+is_published() {
+  case "$1" in
+    "$NPM_TAG")
+      local pkg
+      for pkg in agent-tracking-contract agent-tracker agent-tracker-openclaw; do
+        npm view "@work-address/$pkg@$COLLECTOR" version >/dev/null 2>&1 && return 0
+      done
+      return 1 ;;
+    *) curl -fsS -o /dev/null "https://pypi.org/pypi/work-address-hermes/$HERMES/json" 2>/dev/null ;;
+  esac
+}
 
 banner "Publish the agent tracker packages (npm $COLLECTOR, PyPI $HERMES)"
 
@@ -221,9 +236,10 @@ for pkg in agent-tracking-contract agent-tracker agent-tracker-openclaw; do
   open_url "https://www.npmjs.com/package/@work-address/$pkg/access"
 done
 say "On each of the three pages that opened:"
+note "If one is already there with the repository app, change it to ${REPO#*/}."
 step "Under 'Trusted Publisher', choose GitHub Actions."
 step "Organization or user: work-address"
-step "Repository: app"
+step "Repository: ${REPO#*/}"
 step "Workflow filename: agent-tracker-publish.yml"
 step "Environment name: npm"
 step "Save."
@@ -237,9 +253,10 @@ pause "Signed in? Press Enter."
 stage "PyPI: add a pending trusted publisher"
 open_url "https://pypi.org/manage/account/publishing/"
 step "Under 'Add a new pending publisher', choose the GitHub tab."
+note "Remove a pending publisher for work-address-hermes that names the repository app."
 step "PyPI Project Name: work-address-hermes"
 step "Owner: work-address"
-step "Repository name: app"
+step "Repository name: ${REPO#*/}"
 step "Workflow name: hermes-publish.yml"
 step "Environment name: pypi"
 step "Click 'Add'."
@@ -268,16 +285,30 @@ stage "GitHub: push the release tags"
 say "Pushing $NPM_TAG publishes the npm packages; $PYPI_TAG publishes the Hermes plugin."
 note "Both workflows run from main and check that the tag matches the package version."
 git fetch origin main
+main=$(git rev-parse origin/main)
 for tag in "$NPM_TAG" "$PYPI_TAG"; do
-  if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-    note "Tag $tag already exists locally."
-  elif confirm "Tag origin/main as $tag?"; then
-    git tag "$tag" origin/main
-  fi
-  if confirm "Push $tag now? This publishes and cannot be undone."; then
+  # A tag left by a run that failed stays on its old commit, and pushing it again
+  # starts nothing. Moving it to main is safe only while nothing is published from it.
+  pushed=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
+  if is_published "$tag"; then
+    note "Something is already published from $tag, so it stays where it is. If its run"
+    note "failed part way, choose 'Re-run all jobs' on it at https://github.com/$REPO/actions"
+  elif [[ "$pushed" == "$main" ]]; then
+    note "$tag is already pushed at origin/main. If its run failed, choose"
+    note "'Re-run all jobs' on it at https://github.com/$REPO/actions"
+  elif [[ -n "$pushed" ]]; then
+    note "$tag is on GitHub at ${pushed:0:8}, and nothing was published from it."
+    if confirm "Move it to origin/main (${main:0:8}) and publish? This cannot be undone."; then
+      git tag -f "$tag" "$main"
+      git push --force origin "refs/tags/$tag"
+    else
+      SKIPPED+=("git tag -f $tag origin/main && git push --force origin refs/tags/$tag")
+    fi
+  elif confirm "Tag origin/main (${main:0:8}) as $tag and push it? This publishes and cannot be undone."; then
+    git tag -f "$tag" "$main"
     git push origin "refs/tags/$tag"
   else
-    SKIPPED+=("git push origin refs/tags/$tag")
+    SKIPPED+=("git tag -f $tag origin/main && git push origin refs/tags/$tag")
   fi
 done
 

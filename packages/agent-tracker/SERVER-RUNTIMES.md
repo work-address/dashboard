@@ -213,7 +213,10 @@ The npm packages are published by pushing the tag `agent-tracker-v<version>`
 publishes the contract, the collector and the OpenClaw plugin at the versions in
 their `package.json`, skipping versions npm already has. The Hermes plugin is
 published by `work-address-hermes-v<version>`. `scripts/publish-wizard.sh` sets
-up both registries' trust the first time and pushes the tags.
+up both registries' trust the first time and pushes the tags. Both registries match the
+repository's current name, `work-address/dashboard`; a publisher set up under its former
+name, `work-address/app`, refuses the publish. A tag whose run published nothing stays on
+its old commit, so the script offers to move it to `main`.
 
 ## Live check
 
