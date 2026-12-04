@@ -17,13 +17,12 @@ turns are recorded.
 
 ```sh
 npm install -g @work-address/agent-tracker
-pip install "$(npm root -g)/@work-address/agent-tracker/bridges/hermes"
+pip install work-address-hermes
 ```
 
-The plugin is not on PyPI yet, so this installs the copy the collector ships;
-once it is published, `pip install work-address-hermes` does the same. Install it
-in the same Python environment as Hermes, and set the collector up with the
-command the Work Address dashboard gives when you add a server agent. Then turn the
+Install the plugin in the same Python environment as Hermes. The collector ships a
+copy too, at `$(npm root -g)/@work-address/agent-tracker/bridges/hermes`. Set the
+collector up with the command the Work Address dashboard gives when you add a server agent. Then turn the
 plugin on; it only observes, so it needs no permission to replace tools:
 
 ```sh

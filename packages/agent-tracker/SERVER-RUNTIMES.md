@@ -112,15 +112,15 @@ installed plugins or a published marketplace.
 
 ### Hermes Agent
 
-Install the plugin with pip in the same Python environment as Hermes. Until
-`work-address-hermes` is on PyPI, install the copy the collector ships:
+Install the plugin with pip in the same Python environment as Hermes:
 
 ```sh
-pip install "$(npm root -g)/@work-address/agent-tracker/bridges/hermes"
+pip install work-address-hermes
 ```
 
-Once it is published, `pip install work-address-hermes` does the same. It is
-published by pushing the tag `work-address-hermes-v<version>`
+The collector also ships a copy, which the dashboard's install command uses:
+`pip install "$(npm root -g)/@work-address/agent-tracker/bridges/hermes"`. The plugin is
+published to PyPI by pushing the tag `work-address-hermes-v<version>`
 (`.github/workflows/hermes-publish.yml`, PyPI trusted publishing);
 `scripts/publish-wizard.sh` walks through the PyPI and npm side the first time.
 
