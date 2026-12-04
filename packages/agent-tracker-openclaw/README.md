@@ -3,8 +3,7 @@
 **Experimental** on servers, **partial coverage**, fixed-project mode. OpenClaw is not
 recorded on a computer. Source stays in the Work Address monorepo; this directory is
 published to npm as `@work-address/agent-tracker-openclaw` by the tag
-`agent-tracker-v<version>` (npm still has 0.1.1; 0.2.0, which this README describes,
-is not yet published).
+`agent-tracker-v<version>`. This README describes 0.2.0, on npm since 4 December 2026.
 
 ## What works
 
@@ -157,8 +156,10 @@ See `compatibility.json` and the fixture's provenance. The live check of 2026-11
 passed on OpenClaw 2026.10.4 (success, failure, interruption, two runs at once) with
 the model emulated by `packages/agent-tracker/scripts/mock-model.mjs` and the gateway and plugin real; its
 events are kept in `packages/agent-tracker/test/live/openclaw/2026.10.4/` and CI
-replays them. OpenClaw stays Experimental until the collector and this plugin at
-0.2.0 are published to npm. Missing end events
+replays them. The collector and this plugin are on npm at 0.2.0 since 4 December 2026;
+OpenClaw stays Experimental until its status is changed in the
+[support list](https://github.com/work-address/dashboard/blob/main/packages/agent-tracking-contract/src/support.ts).
+Missing end events
 remain incomplete; no replay, human-wait detection, token counts, tool summaries,
 subagent lineage or cross-collector deduplication is claimed. Do not run this alongside
 another collector for the same work and assume the result is invoice-ready.

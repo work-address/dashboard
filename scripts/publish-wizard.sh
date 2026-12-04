@@ -236,12 +236,15 @@ for pkg in agent-tracking-contract agent-tracker agent-tracker-openclaw; do
   open_url "https://www.npmjs.com/package/@work-address/$pkg/access"
 done
 say "On each of the three pages that opened:"
-note "If one is already there with the repository app, change it to ${REPO#*/}."
+note "A publisher already there cannot be changed, and one that has not published within"
+note "two days of being added has expired: delete it and add it again."
 step "Under 'Trusted Publisher', choose GitHub Actions."
 step "Organization or user: work-address"
 step "Repository: ${REPO#*/}"
 step "Workflow filename: agent-tracker-publish.yml"
 step "Environment name: npm"
+step "Allowed actions: turn on direct publishing with npm publish. Without it npm only"
+note "accepts npm stage publish, and the run fails with 'OIDC permission denied for this action'."
 step "Save."
 pause "All three saved? Press Enter."
 

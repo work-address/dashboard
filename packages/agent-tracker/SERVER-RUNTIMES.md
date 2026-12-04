@@ -6,9 +6,10 @@ support. The ingest API (`POST /agent-tracking/events`) is in place; wait
 subtraction and Windows qualification remain separate work. Since
 2026-11-14 the [live check](#live-check) has passed, with an emulated model, for
 Claude Code 2.1.211, Codex 0.169.0, Kimi Code 0.38.0 and 2.6.2 and OpenClaw
-2026.10.4; Hermes Agent 2026.9.24 failed interruption. All stay experimental until
-collector 0.2.0 is published to npm; Hermes Agent also needs an interruption
-recorded. Other tests use synthetic metadata fixtures
+2026.10.4; Hermes Agent 2026.9.24 failed interruption. Collector 0.2.0 is on npm since
+2026-12-04. All stay experimental until their status is changed in
+`agent-tracking-contract/src/support.ts` ([how](#live-check)); Hermes Agent also needs
+an interruption recorded. Other tests use synthetic metadata fixtures
 derived from the linked contracts.
 
 Keep these packages in the app monorepo: they share the versioned contract, durable
@@ -215,8 +216,9 @@ their `package.json`, skipping versions npm already has. The Hermes plugin is
 published by `work-address-hermes-v<version>`. `scripts/publish-wizard.sh` sets
 up both registries' trust the first time and pushes the tags. Both registries match the
 repository's current name, `work-address/dashboard`; a publisher set up under its former
-name, `work-address/app`, refuses the publish. A tag whose run published nothing stays on
-its old commit, so the script offers to move it to `main`.
+name, `work-address/app`, refuses the publish. On npm the publisher must also allow direct
+`npm publish`; a new one allows only `npm stage publish`. A tag whose run published
+nothing stays on its old commit, so the script offers to move it to `main`.
 
 ## Live check
 
