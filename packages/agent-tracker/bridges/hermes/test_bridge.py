@@ -1,7 +1,10 @@
 import json
 import os
+import re
 import subprocess
 import unittest
+from importlib.metadata import EntryPoint
+from pathlib import Path
 from unittest.mock import patch
 import work_address_hermes as bridge
 
@@ -9,6 +12,13 @@ import work_address_hermes as bridge
 class BridgeTest(unittest.TestCase):
     def setUp(self):
         bridge._warned = False
+
+    def test_entry_point_loads_the_module_hermes_calls_register_on(self):
+        project = (Path(__file__).parent / "pyproject.toml").read_text()
+        # tomllib needs Python 3.11; the plugin supports 3.10.
+        value = re.search(r'^work-address = "(.+)"$', project, re.M).group(1)
+        loaded = EntryPoint("work-address", value, "hermes_agent.plugins").load()
+        self.assertIs(getattr(loaded, "register", None), bridge.register)
 
     @patch.dict(os.environ, {"WORK_ADDRESS_EXPERIMENTAL_ADAPTERS": "1"})
     @patch("work_address_hermes.subprocess.run")

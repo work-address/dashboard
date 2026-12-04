@@ -12,10 +12,12 @@ requires-python = ">=3.10"
 
 [project.urls]
 Homepage = "https://address.work/en/agents/hermes-agent/"
-Source = "https://github.com/work-address/app/tree/main/packages/agent-tracker/bridges/hermes"
+Source = "https://github.com/work-address/dashboard/tree/main/packages/agent-tracker/bridges/hermes"
 
 [project.entry-points."hermes_agent.plugins"]
-work-address = "work_address_hermes:register"
+# The module, not its function: Hermes up to 0.19.0 (the newest on PyPI) looks for
+# register() on what this names.
+work-address = "work_address_hermes"
 
 [tool.setuptools.packages.find]
 include = ["work_address_hermes*"]

@@ -90,25 +90,12 @@ into a Work Address project, see [Connect to Work Address](#connect-to-work-addr
 4. Link the local plugin using OpenClaw's development installation flow:
 
    ```sh
-   openclaw plugins install --link ./packages/agent-tracker-openclaw
+   openclaw plugins install --link --force --accept-capabilities ./packages/agent-tracker-openclaw
+   openclaw config set plugins.entries.work-address-agent-tracker.config.stateDirectory "$WORK_ADDRESS_STATE_DIR"
+   openclaw plugins enable work-address-agent-tracker
    ```
 
-   Set the plugin's configuration in that development gateway:
-
-   ```json
-   {
-     "plugins": {
-       "entries": {
-         "work-address-agent-tracker": {
-           "enabled": true,
-           "config": { "stateDirectory": "/absolute/path/to/the/collector-directory" }
-         }
-       }
-     }
-   }
-   ```
-
-   Follow the gateway's plugin trust/enablement flow. The plugin needs its host SDK
+   [Step 4 below](#connect-to-work-address) says what each does. The plugin needs its host SDK
    resolvable as `openclaw/plugin-sdk/diagnostic-runtime`; the adapter library itself
    does not load or install OpenClaw. Restart the test gateway after configuration.
 5. Run a test task, then inspect `node packages/agent-tracker/dist/cli.js status`
@@ -125,23 +112,40 @@ Every minute is billed as unclassified for now.
 
 1. Install the collector and this plugin on the gateway host with
    `npm install -g @work-address/agent-tracker @work-address/agent-tracker-openclaw`.
-   That puts `agent-tracker` on the PATH.
+   That puts `agent-tracker` on the PATH. OpenClaw 2026.10.4, the version this plugin
+   is for, needs Node 24.16 or later in 24, or 26.1 or later.
 2. On the web Team page, choose **Add a server agent**, pick OpenClaw, the project and
    a rate. The project needs **Record AI agents** on, or its runs are refused. The
    page shows OpenClaw's status and known limits, the credential once, the install
    command from step 1, a setup command and a link to this guide.
-3. Set `WORK_ADDRESS_STATE_DIR` to a new absolute private directory. Copy the
-   credential first, then run the command the page shows, as it is:
+3. Choose a new private directory for the collector. Copy the credential first, then
+   run the command the page shows, as it is:
 
    ```sh
+   export WORK_ADDRESS_STATE_DIR="$HOME/.work-address/agent-tracker"
    agent-tracker setup <events-endpoint> <project-uuid> <source-instance-uuid>
    ```
 
    The command waits 30 seconds for the credential on stdin: paste it, press Enter,
    then Ctrl+D. Keep the third argument. It is the machine identity the credential
    was issued for, and the API refuses uploads from any other.
-4. Enable the plugin with that directory as `stateDirectory`, as in step 4 above, and
-   restart the gateway.
+4. Add the plugin to OpenClaw, give it that directory, turn it on and restart the
+   gateway, in this order:
+
+   ```sh
+   openclaw plugins install --link --force --accept-capabilities "$(npm root -g)/@work-address/agent-tracker-openclaw"
+   openclaw config set plugins.entries.work-address-agent-tracker.config.stateDirectory "$WORK_ADDRESS_STATE_DIR"
+   openclaw plugins enable work-address-agent-tracker
+   openclaw gateway restart
+   ```
+
+   `--force` confirms a plugin from outside ClawHub and `--accept-capabilities`
+   accepts what it declares; without them OpenClaw asks, or stops when it cannot ask.
+   OpenClaw installs the plugin turned off until it has its directory, which is why
+   `enable` comes last.
+5. Check it with `openclaw plugins inspect work-address-agent-tracker`, which shows
+   **Status: enabled**. After the first run, `agent-tracker status` shows nothing
+   rejected or lost.
 
 A credential lasts 90 days and cannot be renewed, and setup never overwrites an
 existing directory. To carry on after it expires, add a new server agent on the Team

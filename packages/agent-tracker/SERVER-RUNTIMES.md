@@ -121,8 +121,18 @@ pip install "$(npm root -g)/@work-address/agent-tracker/bridges/hermes"
 Once it is published, `pip install work-address-hermes` does the same. It is
 published by pushing the tag `work-address-hermes-v<version>`
 (`.github/workflows/hermes-publish.yml`, PyPI trusted publishing);
-`scripts/publish-wizard.sh` walks through the PyPI and npm side the first time. Then add
-`work-address` to `plugins.enabled` in Hermes configuration. The pip entry point registers three callbacks accepting
+`scripts/publish-wizard.sh` walks through the PyPI and npm side the first time.
+
+Turn the plugin on, then start a new Hermes session:
+
+```sh
+hermes plugins enable work-address --no-allow-tool-override
+```
+
+This adds `work-address` to `plugins.enabled` in Hermes configuration. The plugin only
+observes, so it needs no permission to replace tools. The plugin collector 0.1.1 ships
+does not load in Hermes 0.19.0 and earlier ("no register() function"): update Hermes or
+the collector. The pip entry point names the module, whose `register` adds three callbacks accepting
 `**kwargs` and returning `None`; the bridge never returns context or directives.
 Set `WORK_ADDRESS_COLLECTOR_BIN` to an absolute collector executable if needed.
 Only session/turn/parent identity, schema version, boolean outcome flags
