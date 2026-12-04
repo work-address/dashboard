@@ -12,7 +12,7 @@ import {
   $hasProjects,
   $projects,
 } from '@/entities/projects'
-import { statisticsOverviewQuery } from '@/entities/statistics'
+import { activityUnknown, statisticsOverviewQuery } from '@/entities/statistics'
 import { $recentLocationsShown, $recentScreenshotsShown } from '@/entities/time'
 import {
   DashboardAgents,
@@ -145,7 +145,7 @@ export default function DashboardPage() {
           {
             minutes: Math.round(row.trackedSeconds / 60),
             minutesActive:
-              row.activeSeconds === undefined
+              row.activeSeconds === undefined || activityUnknown(row)
                 ? undefined
                 : Math.round(row.activeSeconds / 60),
             paidCents: row.paidCents,

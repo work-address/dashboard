@@ -78,6 +78,7 @@ export type ProjectsTablePeriodTotals = Record<
   string,
   {
     minutes: number
+    /** Missing when nothing measured it, as for phone time. */
     minutesActive?: number
     paidCents?: number
     earnedCents?: number
@@ -163,11 +164,12 @@ export const ProjectsTable = ({
         const period = periodTotals[project.id ?? '']
         // A viewer has no activity or money figures, in any period.
         const seesDetail = projectAccess(project).amounts
+        const minutesActive = period ? period.minutesActive : 0
 
         return {
           ...project,
           minutes: period?.minutes ?? 0,
-          minutesActive: seesDetail ? (period?.minutesActive ?? 0) : undefined,
+          minutesActive: seesDetail ? minutesActive : undefined,
           paidCents: seesDetail ? (period?.paidCents ?? 0) : undefined,
           earnedCents: seesDetail ? (period?.earnedCents ?? 0) : undefined,
         }

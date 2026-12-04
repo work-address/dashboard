@@ -15,7 +15,7 @@ export {
   statisticsWeekOverviewQuery,
 } from './statistics.queries'
 
-export { agentWorkedSeconds } from './types'
+export { activityUnknown, agentWorkedSeconds } from './types'
 
 export type {
   StatisticsAgentDailyRow,

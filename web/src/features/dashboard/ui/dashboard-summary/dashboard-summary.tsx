@@ -11,6 +11,7 @@ import {
 import { projectAccess } from '@/entities/access'
 import { $hasProjects, $projectsLoading } from '@/entities/projects'
 import {
+  activityUnknown,
   statisticsAgentsQuery,
   statisticsOverviewQuery,
   statisticsPreviousOverviewQuery,
@@ -28,6 +29,7 @@ import {
 type Totals = {
   minutes: number
   minutesActive: number
+  minutesIdle: number
   earnedCents: number
   unpaidCents: number
   minutesUnpaid: number
@@ -47,6 +49,7 @@ const sumTotals = (
   const acc: Totals = {
     minutes: 0,
     minutesActive: 0,
+    minutesIdle: 0,
     earnedCents: 0,
     unpaidCents: 0,
     minutesUnpaid: 0,
@@ -62,6 +65,7 @@ const sumTotals = (
 
     acc.hasDetail = true
     acc.minutesActive += (row.activeSeconds ?? 0) / 60
+    acc.minutesIdle += (row.idleSeconds ?? 0) / 60
     acc.earnedCents += row.earnedCents ?? 0
     acc.unpaidCents += row.unpaidCents ?? 0
     acc.minutesUnpaid += (row.unpaidSeconds ?? 0) / 60
@@ -145,8 +149,25 @@ export const DashboardSummary = () => {
   const showDetail = loading || totals.hasDetail || (rows ?? []).length === 0
   const hasAgents = (agents?.daily.length ?? 0) > 0
 
-  const activeShare = (value: Totals) =>
-    value.minutes > 0 ? value.minutesActive / value.minutes : 0
+  /** Null where nothing measured the time, as when all of it came from a phone. */
+  const activeShare = (value: Totals) => {
+    if (
+      activityUnknown({
+        trackedSeconds: value.minutes * 60,
+        activeSeconds: value.minutesActive * 60,
+        idleSeconds: value.minutesIdle * 60,
+      })
+    ) {
+      return null
+    }
+
+    return value.minutes > 0 ? value.minutesActive / value.minutes : 0
+  }
+
+  const share = activeShare(totals)
+  // A share of nothing is not a baseline.
+  const previousShare =
+    previous && previous.minutes > 0 ? activeShare(previous) : null
 
   /** "↑ 12% vs previous period", or nothing to compare with. */
   const change = (current: number, before: number | undefined) => {
@@ -217,21 +238,19 @@ export const DashboardSummary = () => {
         <>
           <WorkspaceMetric
             label={t('dashboard.summary.active.label')}
-            value={`${Math.round(activeShare(totals) * 100)}%`}
-            hint={[
-              t('dashboard.summary.active.hint', {
-                time: compactDuration(totals.minutesActive),
-              }),
-              // A share of nothing is not a baseline.
-              pointsChange(
-                activeShare(totals),
-                previous && previous.minutes > 0
-                  ? activeShare(previous)
-                  : undefined,
-              ),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+            value={share === null ? '—' : `${Math.round(share * 100)}%`}
+            hint={
+              share === null
+                ? undefined
+                : [
+                    t('dashboard.summary.active.hint', {
+                      time: compactDuration(totals.minutesActive),
+                    }),
+                    pointsChange(share, previousShare ?? undefined),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+            }
             loading={loading}
           />
           <WorkspaceMetric

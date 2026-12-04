@@ -116,7 +116,10 @@ export const useDashboardProjectPopup = () => {
             : [
                 {
                   label: t('dashboard.insights.cell.active'),
-                  value: duration(period.activeMinutes),
+                  value:
+                    period.trackedMinutes > 0 && period.activeShare === null
+                      ? '—'
+                      : duration(period.activeMinutes),
                 },
                 ...(period.activeShare === null
                   ? []

@@ -75,6 +75,7 @@ describe('summarizeTimeWeek', () => {
           projectId: 'a',
           trackedSeconds: 600,
           activeSeconds: 300,
+          idleSeconds: 300,
           earnedCents: 1000,
         },
         { projectId: 'b', trackedSeconds: 0, activeSeconds: 0, earnedCents: 0 },
@@ -82,12 +83,14 @@ describe('summarizeTimeWeek', () => {
           projectId: 'c',
           trackedSeconds: 60,
           activeSeconds: 30,
+          idleSeconds: 30,
           earnedCents: 100,
         },
       ]),
     ).toEqual({
       trackedSeconds: 660,
       activeSeconds: 330,
+      idleSeconds: 330,
       earnedCents: 1100,
       projectCount: 2,
     })

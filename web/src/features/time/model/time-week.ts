@@ -27,6 +27,7 @@ export type TimeWeekSummary = {
   trackedSeconds: number
   /** Missing when the reader may not see activity, e.g. a viewer. */
   activeSeconds?: number
+  idleSeconds?: number
   /** Missing when the reader may not see money. */
   earnedCents?: number
   projectCount: number
@@ -74,7 +75,7 @@ export const getTimeWeekDays = (
 export const summarizeTimeWeek = (
   rows: StatisticsTotalsRow[],
 ): TimeWeekSummary => {
-  const sum = (key: 'activeSeconds' | 'earnedCents') =>
+  const sum = (key: 'activeSeconds' | 'idleSeconds' | 'earnedCents') =>
     rows.some((row) => row[key] != null)
       ? rows.reduce((total, row) => total + (row[key] ?? 0), 0)
       : undefined
@@ -82,6 +83,7 @@ export const summarizeTimeWeek = (
   return {
     trackedSeconds: rows.reduce((total, row) => total + row.trackedSeconds, 0),
     activeSeconds: sum('activeSeconds'),
+    idleSeconds: sum('idleSeconds'),
     earnedCents: sum('earnedCents'),
     projectCount: rows.filter((row) => row.trackedSeconds > 0).length,
   }

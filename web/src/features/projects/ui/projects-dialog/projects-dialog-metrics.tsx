@@ -64,7 +64,9 @@ export const ProjectsDialogMetrics = ({ data }: ProjectsDialogMetricsProps) => {
             description={t('common.metricDesc.timeActive')}
           >
             <Badge color="green">
-              {formatDurationFromMinutes(data.minutesActive ?? 0, t)}
+              {data.minutesActive === undefined
+                ? '—'
+                : formatDurationFromMinutes(data.minutesActive, t)}
             </Badge>
           </Metric>
           <Metric

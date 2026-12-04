@@ -6,6 +6,7 @@ import type {
 } from '@/entities/statistics'
 
 import { projectAccess } from '@/entities/access'
+import { activityUnknown } from '@/entities/statistics'
 
 type Person = { id?: string; name?: string; address?: string }
 
@@ -25,6 +26,7 @@ export type ProjectSummary = {
     trackedMinutes: number
     /** Null where the reader only views: activity and money are not theirs to see. */
     activeMinutes: number | null
+    /** Null also where nothing measured the activity, as for phone time. */
     activeShare: number | null
     paidMinutes: number | null
     unpaidMinutes: number | null
@@ -92,7 +94,10 @@ export function projectSummary(
     period: {
       trackedMinutes: tracked,
       activeMinutes: active,
-      activeShare: active !== null && tracked > 0 ? active / tracked : null,
+      activeShare:
+        active !== null && tracked > 0 && totals && !activityUnknown(totals)
+          ? active / tracked
+          : null,
       paidMinutes: detail ? (totals?.paidSeconds ?? 0) / 60 : null,
       unpaidMinutes: detail ? (totals?.unpaidSeconds ?? 0) / 60 : null,
       earnedCents: shown(totals?.earnedCents),

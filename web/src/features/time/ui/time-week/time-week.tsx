@@ -18,6 +18,7 @@ import {
   timeWeekWholeSelected,
 } from '../../model'
 
+import { activityUnknown } from '@/entities/statistics'
 import { $timeFilters } from '@/entities/time'
 import {
   formatCompactDurationFromMinutes,
@@ -107,6 +108,7 @@ export const TimeWeek = () => {
   )
   const selected = days?.find((day) => day.day === selectedDay)
   const showActive = summary?.activeSeconds !== undefined || loading
+  const noActivity = summary ? activityUnknown(summary) : false
   const showEarned = summary?.earnedCents !== undefined || loading
   // A viewer sees tracked time alone; the strip holds as many as there are.
   const metricCount = 1 + Number(showActive) + Number(showEarned)
@@ -141,17 +143,26 @@ export const TimeWeek = () => {
         {showActive ? (
           <WorkspaceMetric
             label={t('dashboard.summary.active.label')}
-            value={`${
-              summary && summary.trackedSeconds > 0
-                ? Math.round(
-                    ((summary.activeSeconds ?? 0) / summary.trackedSeconds) *
-                      100,
-                  )
-                : 0
-            }%`}
-            hint={t('dashboard.summary.active.hint', {
-              time: compact(summary?.activeSeconds ?? 0),
-            })}
+            value={
+              noActivity
+                ? '—'
+                : `${
+                    summary && summary.trackedSeconds > 0
+                      ? Math.round(
+                          ((summary.activeSeconds ?? 0) /
+                            summary.trackedSeconds) *
+                            100,
+                        )
+                      : 0
+                  }%`
+            }
+            hint={
+              noActivity
+                ? undefined
+                : t('dashboard.summary.active.hint', {
+                    time: compact(summary?.activeSeconds ?? 0),
+                  })
+            }
             loading={loading}
           />
         ) : null}

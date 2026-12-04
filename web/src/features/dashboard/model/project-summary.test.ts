@@ -90,6 +90,23 @@ describe('project summary', () => {
     })
   })
 
+  it('has no active share when all of the time came from a phone', () => {
+    const summary = projectSummary(
+      project,
+      {
+        projectId: 'p',
+        trackedSeconds: 7200,
+        activeSeconds: 0,
+        idleSeconds: 0,
+      },
+      [],
+      [],
+    )
+
+    expect(summary.period.trackedMinutes).toBe(120)
+    expect(summary.period.activeShare).toBeNull()
+  })
+
   it('keeps activity and money from someone who only views', () => {
     const summary = projectSummary(
       { ...project, role: 'viewer', rateHour: undefined },

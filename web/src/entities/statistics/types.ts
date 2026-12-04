@@ -45,6 +45,21 @@ export type StatisticsTotalsRow = {
   unpaidCents?: number
 }
 
+/**
+ * Whether there is tracked time but nothing says how active it was. Only a
+ * computer's time splits into active and idle: a phone's or a manual entry has
+ * no input counts, and a contributor's is hidden until its review window
+ * passes. Such time has no active share, which is not a share of 0%.
+ */
+export const activityUnknown = (
+  row: Pick<
+    StatisticsTotalsRow,
+    'trackedSeconds' | 'activeSeconds' | 'idleSeconds'
+  >,
+): boolean =>
+  row.trackedSeconds > 0 &&
+  (row.activeSeconds ?? 0) + (row.idleSeconds ?? 0) <= 0
+
 /** Seconds spent in one app on one project. */
 export type StatisticsProjectAppRow = {
   projectId: string
