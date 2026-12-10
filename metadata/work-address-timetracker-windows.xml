@@ -1,0 +1,60 @@
+<?xml version='1.0' encoding='utf-8'?>
+<XML_DIZ_INFO>
+  <MASTER_PAD_VERSION_INFO>
+    <MASTER_PAD_VERSION>3.11</MASTER_PAD_VERSION>
+  </MASTER_PAD_VERSION_INFO>
+  <Company_Info>
+    <Company_Name>Work Address</Company_Name>
+    <Company_Website_URL>https://address.work/en/</Company_Website_URL>
+    <Contact_Info>
+      <Author_First_Name>Ivan</Author_First_Name>
+      <Author_Last_Name>Proskuryakov</Author_Last_Name>
+      <Author_Email>hi@address.work</Author_Email>
+      <Contact_First_Name>Ivan</Contact_First_Name>
+      <Contact_Last_Name>Proskuryakov</Contact_Last_Name>
+      <Contact_Email>hi@address.work</Contact_Email>
+    </Contact_Info>
+    <Support_Info>
+      <Support_Email>hi@address.work</Support_Email>
+    </Support_Info>
+  </Company_Info>
+  <Program_Info>
+    <Program_Name>Address TimeTracker for Windows</Program_Name>
+    <Program_Version>0.10.0.43</Program_Version>
+    <Program_Release_Month>12</Program_Release_Month>
+    <Program_Release_Day>02</Program_Release_Day>
+    <Program_Release_Year>2026</Program_Release_Year>
+    <Program_Cost_Dollars>0</Program_Cost_Dollars>
+    <Program_Type>Freeware</Program_Type>
+    <Program_Release_Status>Minor Update</Program_Release_Status>
+    <Program_Install_Support>Install and Uninstall</Program_Install_Support>
+    <Program_OS_Support>WinOther</Program_OS_Support>
+    <Program_Language>English</Program_Language>
+    <Program_System_Requirements>64-bit Windows 10 or 11 and administrator rights to install.</Program_System_Requirements>
+    <Program_Category_Class>Business::Project Management</Program_Category_Class>
+    <File_Info>
+      <File_Size_Bytes>54154464</File_Size_Bytes>
+      <File_Size_K>52885</File_Size_K>
+      <File_Size_MB>51.65</File_Size_MB>
+    </File_Info>
+  </Program_Info>
+  <Program_Descriptions>
+    <English>
+      <Keywords>project time tracking, freelance time tracker, Windows time tracker, client work reports</Keywords>
+      <Char_Desc_45>Project time tracking for Windows</Char_Desc_45>
+      <Char_Desc_80>Record project time from Windows and share clear time reports with clients.</Char_Desc_80>
+      <Char_Desc_250>Work Address TimeTracker is a Windows desktop timer for freelancers and small teams. Pick a client project, start the timer, and review your hours in the Work Address dashboard.</Char_Desc_250>
+      <Char_Desc_450>Work Address TimeTracker records project time on Windows. Choose a client project, add a note, and start the timer. The Work Address dashboard lets you review worklogs and share client reports that show people's time and supported coding-agent activity separately. The desktop app is free to download and works on 64-bit Windows 10 and 11.</Char_Desc_450>
+      <Char_Desc_2000>Work Address TimeTracker is a Windows desktop timer for freelancers and small development teams. After pairing it with your Work Address account, choose a client project, add an optional note, and start tracking. The timer keeps recording if your connection drops and syncs when you are back online. In the Work Address dashboard, review worklogs by project and share a report link with a client. Reports show people's time and supported coding-agent activity separately. The desktop download is free. The dashboard offers a free plan and an optional Premium plan. Installation requires 64-bit Windows 10 or 11 and administrator rights.</Char_Desc_2000>
+    </English>
+  </Program_Descriptions>
+  <Web_Info>
+    <Application_URLS>
+      <Application_Info_URL>https://address.work/en/download/</Application_Info_URL>
+      <Application_XML_File_URL>https://raw.githubusercontent.com/work-address/dashboard/codex/timetracker-directory-pad/metadata/work-address-timetracker-windows.xml</Application_XML_File_URL>
+    </Application_URLS>
+    <Download_URLS>
+      <Primary_Download_URL>https://assets.address.work/timetracker/address-timetracker-latest.exe</Primary_Download_URL>
+    </Download_URLS>
+  </Web_Info>
+</XML_DIZ_INFO>
