@@ -4,8 +4,9 @@
  * visibility per role, the same review window. The rules the API keeps in
  * code - scope, report permissions, focus, hours, assisted time - come from the
  * shared package. What the API computes in SQL is checked instead: the scenarios
- * in packages/api-contract run against both. Window titles and gaps stay empty,
- * because the demo's seed has no data to draw them from.
+ * in packages/api-contract run against both. Gaps and window titles stay empty,
+ * because the demo's seed has no data to draw them from; browser domains are
+ * seeded on the projects that record them (`withDomains` in db.ts).
  */
 import {
   StatisticsInsights,
@@ -399,7 +400,54 @@ const APP_KINDS = new Set([
   'titles',
   'workers',
   'projects',
+  'domains',
 ])
+
+type UsageRow = [Record<string, string | null>, number]
+
+/** One app of one entry as a report groups it: its dimensions and seconds. */
+function usageRows(
+  kind: string,
+  scope: Scope,
+  time: MockTime,
+  app: MockTime['apps'][number],
+): UsageRow[] {
+  const titles = app.titles ?? []
+  // Browser time: by project and website alone, across apps.
+  if (kind === 'domains') {
+    return titles.map((title) => [
+      { projectId: time.projectId, domain: title.domain },
+      title.seconds,
+    ])
+  }
+  // As the API keeps usage rows: one per title and domain, and the rest of the
+  // app's seconds with neither.
+  if (kind === 'titles') {
+    const rest = app.seconds - titles.reduce((sum, t) => sum + t.seconds, 0)
+    return [
+      ...titles.map(
+        (title): UsageRow => [
+          { app: app.name, title: title.title, domain: title.domain },
+          title.seconds,
+        ],
+      ),
+      ...(rest > 0
+        ? [[{ app: app.name, title: null, domain: null }, rest] as UsageRow]
+        : []),
+    ]
+  }
+  const dims: Record<string, string> = { app: app.name }
+  if (kind === 'daily') {
+    dims.day = dayOf(time.fromAt, scope.query.timeZone)
+  }
+  if (kind === 'workers') {
+    dims.userId = time.userId
+  }
+  if (kind === 'projects') {
+    dims.projectId = time.projectId
+  }
+  return [[dims, app.seconds]]
+}
 
 export function apps(scope: Scope, kind: string) {
   if (!APP_KINDS.has(kind)) {
@@ -411,32 +459,23 @@ export function apps(scope: Scope, kind: string) {
   if (kind === 'titles' && scope.viewers.size > 0) {
     throw new DemoHttpError(403, 'Access denied')
   }
-  const rows = new Map<string, Record<string, string | number>>()
+  const rows = new Map<string, Record<string, string | number | null>>()
+  const add = (dims: Record<string, string | null>, seconds: number) => {
+    const key = JSON.stringify(dims)
+    const row = rows.get(key) ?? { ...dims, seconds: 0 }
+    ;(row.seconds as number) += seconds
+    rows.set(key, row)
+  }
   for (const time of baseEntries(scope)) {
     if (!appVisible(scope, time)) {
       continue
     }
     for (const app of time.apps) {
-      if (scope.query.app && app.name !== scope.query.app) {
-        continue
+      if (!scope.query.app || app.name === scope.query.app) {
+        for (const [dims, seconds] of usageRows(kind, scope, time, app)) {
+          add(dims, seconds)
+        }
       }
-      const dims: Record<string, string> = { app: app.name }
-      if (kind === 'daily') {
-        dims.day = dayOf(time.fromAt, scope.query.timeZone)
-      }
-      if (kind === 'titles') {
-        Object.assign(dims, { title: '', domain: '' })
-      }
-      if (kind === 'workers') {
-        dims.userId = time.userId
-      }
-      if (kind === 'projects') {
-        dims.projectId = time.projectId
-      }
-      const key = JSON.stringify(dims)
-      const row = rows.get(key) ?? { ...dims, seconds: 0 }
-      ;(row.seconds as number) += app.seconds
-      rows.set(key, row)
     }
   }
   return [...rows.values()].sort(

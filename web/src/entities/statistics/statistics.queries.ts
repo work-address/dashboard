@@ -8,6 +8,7 @@ import type {
   StatisticsInsights,
   StatisticsOverview,
   StatisticsProjectAppRow,
+  StatisticsProjectDomainRow,
   StatisticsQuery,
   StatisticsTeamRow,
   StatisticsTotalsRow,
@@ -95,6 +96,27 @@ export const statisticsProjectAppsQuery = createQuery({
 })
 
 concurrency(statisticsProjectAppsQuery, { strategy: 'TAKE_LATEST' })
+
+export const statisticsProjectDomainsQuery = createQuery({
+  handler: async (
+    query: StatisticsQuery,
+  ): Promise<StatisticsProjectDomainRow[]> => {
+    const { rows } = await run<{ rows: Record<string, unknown>[] }>(() =>
+      baseApi.statisticsControllerApps({
+        path: { kind: 'domains' },
+        body: query,
+      }),
+    )
+
+    return rows.map((row) => ({
+      projectId: String(row.projectId),
+      domain: String(row.domain ?? ''),
+      seconds: toNumber(row.seconds) ?? 0,
+    }))
+  },
+})
+
+concurrency(statisticsProjectDomainsQuery, { strategy: 'TAKE_LATEST' })
 
 const dailyHandler = async (
   query: StatisticsQuery,

@@ -18,6 +18,30 @@ const world = (
 ) => buildDb({ ...DEFAULT_DEMO_SETTINGS, world, role, ...patch }, NOW)
 
 describe('demo worlds', () => {
+  it('gives Chrome websites only on projects that record them, within its own time', () => {
+    const db = world('typical')
+    const recording = new Set(
+      db.projects.filter((p) => p.trackBrowserDomains).map((p) => p.id),
+    )
+    const browsed = db.times.filter((time) =>
+      time.apps.some((app) => app.titles?.length),
+    )
+
+    expect(recording.size).toBeGreaterThan(0)
+    expect(browsed.length).toBeGreaterThan(0)
+    for (const time of browsed) {
+      expect(recording.has(time.projectId)).toBe(true)
+      for (const app of time.apps.filter((a) => a.titles?.length)) {
+        expect(app.name).toBe('Chrome')
+        const seconds = app.titles!.reduce((sum, t) => sum + t.seconds, 0)
+        expect(seconds).toBe(app.seconds)
+        expect(app.titles!.every((t) => t.domain && t.title === null)).toBe(
+          true,
+        )
+      }
+    }
+  })
+
   it('sizes each world as the panel promises', () => {
     expect(world('empty').projects).toHaveLength(0)
     expect(world('empty').times).toHaveLength(0)

@@ -17,6 +17,7 @@ import { $recentLocationsShown, $recentScreenshotsShown } from '@/entities/time'
 import {
   DashboardAgents,
   DashboardApplicationsUsage,
+  DashboardBrowserTime,
   DashboardDesktopSession,
   DashboardFilterBar,
   DashboardInsights,
@@ -290,9 +291,14 @@ export default function DashboardPage() {
                 )}
               </DashboardWidget>
             </Tile>
+            {/* App usage and Browser time share the column beside Projects,
+                one over the other, so neither is left alone on a half row. */}
             {showCharts && (
               <Tile variants={reveal.item}>
-                <DashboardApplicationsUsage />
+                <Stacked>
+                  <DashboardApplicationsUsage />
+                  <DashboardBrowserTime />
+                </Stacked>
               </Tile>
             )}
             {/* About tracking, agents and screenshots: nothing a viewer can
@@ -432,6 +438,15 @@ const Sections = styled(motion.div)`
   ${(p) => p.theme.breakpoints.up('xl')} {
     grid-template-columns: repeat(12, minmax(0, 1fr));
   }
+`
+
+/* Two panels sharing one tile's column, each as tall as its content. */
+const Stacked = styled.div`
+  display: grid;
+  grid-auto-rows: auto;
+  align-content: start;
+  gap: var(--ui-space-5);
+  min-width: 0;
 `
 
 /* The reveal's handle on a tile; a grid itself, so the tile fills the cell. */

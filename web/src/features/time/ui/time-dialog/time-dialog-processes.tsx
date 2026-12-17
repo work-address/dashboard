@@ -4,6 +4,7 @@ import styled from 'styled-components'
 
 import type { Time } from '@/entities/time'
 
+import { websiteName } from '@/entities/statistics'
 import { formatDurationFromMinutes, Text, Tooltip } from '@/shared'
 
 type TimeProcessItem = {
@@ -51,10 +52,56 @@ export const getTimeApps = (time?: Pick<Time, 'apps' | 'processes'>) => {
     .map((item) => ({ name: item.name, minutes: toMinutes(item.timeMin) }))
 }
 
+/**
+ * Browser time in one entry: the minutes on each website, across the apps
+ * that recorded one. Only browsers with the Chrome extension fill a domain.
+ */
+export const getTimeWebsites = (time?: Pick<Time, 'apps'>) => {
+  const minutes = new Map<string, number>()
+
+  for (const app of time?.apps ?? []) {
+    for (const title of app?.titles ?? []) {
+      if (title?.domain) {
+        minutes.set(
+          title.domain,
+          (minutes.get(title.domain) ?? 0) + toMinutes(title.seconds) / 60,
+        )
+      }
+    }
+  }
+
+  return [...minutes].map(([name, value]) => ({ name, minutes: value }))
+}
+
 export const TimeDialogProcesses = ({ time }: TimeDialogProcessesProps) => {
   const { t } = useTranslation()
 
-  const processItems = getTimeApps(time).sort((a, b) => a.minutes - b.minutes)
+  return (
+    <>
+      <UsageBars
+        heading={t('dashboard.worklogsTable.confirmRemoveProcesses.processes')}
+        items={getTimeApps(time)}
+      />
+      <UsageBars
+        heading={t('dashboard.worklogsTable.confirmRemoveProcesses.websites')}
+        items={getTimeWebsites(time).map((item) => ({
+          ...item,
+          name: websiteName(item.name, t),
+        }))}
+      />
+    </>
+  )
+}
+
+type UsageBarsProps = {
+  heading: string
+  items: { name: string; minutes: number }[]
+}
+
+const UsageBars = ({ heading, items }: UsageBarsProps) => {
+  const { t } = useTranslation()
+
+  const processItems = [...items].sort((a, b) => a.minutes - b.minutes)
 
   if (processItems.length === 0) {
     return null
@@ -75,7 +122,7 @@ export const TimeDialogProcesses = ({ time }: TimeDialogProcessesProps) => {
   return (
     <Flex direction="column" gap="2" width="100%">
       <Text size="2" weight="medium">
-        {t('dashboard.worklogsTable.confirmRemoveProcesses.processes')}
+        {heading}
       </Text>
       {longest > 0 && (
         <Scale>

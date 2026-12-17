@@ -15,6 +15,7 @@ import {
   statisticsOverviewQuery,
   statisticsPreviousOverviewQuery,
   statisticsProjectAppsQuery,
+  statisticsProjectDomainsQuery,
   statisticsTeamQuery,
   type StatisticsQuery,
 } from '@/entities/statistics'
@@ -257,6 +258,7 @@ sample({
   target: [
     statisticsOverviewQuery.start,
     statisticsProjectAppsQuery.start,
+    statisticsProjectDomainsQuery.start,
     statisticsDailyQuery.start,
     statisticsAgentsQuery.start,
   ],

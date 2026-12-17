@@ -281,7 +281,7 @@ export const statisticsControllerTeam = <ThrowOnError extends boolean = false>(o
 });
 
 /**
- * App summary, daily, ranking, titles, workers or projects
+ * App summary, daily, ranking, titles, workers, projects or domains
  */
 export const statisticsControllerApps = <ThrowOnError extends boolean = false>(options: Options<StatisticsControllerAppsData, ThrowOnError>) => (options.client ?? client).post<StatisticsControllerAppsResponses, unknown, ThrowOnError>({
     responseType: 'json',

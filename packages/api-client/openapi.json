@@ -4040,7 +4040,7 @@
             "description": "Successful response"
           }
         },
-        "summary": "App summary, daily, ranking, titles, workers or projects",
+        "summary": "App summary, daily, ranking, titles, workers, projects or domains",
         "tags": [
           "Statistics"
         ],

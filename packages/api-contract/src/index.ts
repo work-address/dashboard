@@ -37,6 +37,8 @@ export interface ContractWorld {
   draftEntry: string
   /** The worker's, past the review window, note 'old'. */
   oldEntry: string
+  // `draftEntry` and `oldEntry` each have 120 seconds of browser time on
+  // github.com, recorded by Google Chrome.
   /** The worker's, 30 minutes, on no invoice, in `billableFromUnix`..`ToUnix`. */
   looseEntry: string
   /** The worker's, in that range too, already marked paid by hand. */
@@ -172,6 +174,34 @@ const statistics = (extra: Record<string, unknown> = {}) => ({
   ...contractSpan(),
   ...extra,
 })
+
+/** Browser time on the world's project: seconds per project and website. */
+const domains = (
+  w: ContractWorld,
+  extra: Record<string, unknown> = {},
+): ContractRequest => ({
+  method: 'post',
+  path: '/statistics/apps/domains',
+  body: statistics({ projectIds: [w.project], ...extra }),
+})
+
+/** One row, github.com on the project, with `seconds` and nothing per person. */
+const browserTime = (
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  body: any,
+  w: ContractWorld,
+  seconds: number,
+): string | undefined => {
+  const rows = (body?.rows ?? []) as Record<string, unknown>[]
+  if (rows.length !== 1) return `${rows.length} rows, not one`
+  const [row] = rows
+  if ('userId' in row) return 'a row names a person'
+  if (row.projectId !== w.project || row.domain !== 'github.com')
+    return `the row is ${row.projectId} ${row.domain}`
+  return Number(row.seconds) === seconds
+    ? undefined
+    : `github.com has ${row.seconds} seconds, not ${seconds}`
+}
 
 const summaryState = (): ContractRequest => ({
   method: 'get',
@@ -1779,6 +1809,33 @@ export const CONTRACT_SCENARIOS: ContractScenario[] = [
       path: '/statistics/apps/titles',
       body: statistics({ projectIds: [w.project] }),
     }),
+    status: 403,
+  },
+  {
+    name: 'the owner reads browser time once it is published, by website only',
+    as: 'owner',
+    request: (w) => domains(w),
+    status: 200,
+    check: (body, w) => browserTime(body, w, 120),
+  },
+  {
+    name: 'a viewer reads the project’s browser time, never by person',
+    as: 'viewer',
+    request: (w) => domains(w),
+    status: 200,
+    check: (body, w) => browserTime(body, w, 120),
+  },
+  {
+    name: 'a worker reads their own browser time before review too',
+    as: 'worker',
+    request: (w) => domains(w),
+    status: 200,
+    check: (body, w) => browserTime(body, w, 240),
+  },
+  {
+    name: 'a viewer cannot read browser time by person',
+    as: 'viewer',
+    request: (w) => domains(w, { userIds: [w.workerId] }),
     status: 403,
   },
   {

@@ -67,6 +67,13 @@ export type StatisticsProjectAppRow = {
   seconds: number
 }
 
+/** Browser time: seconds on one website (a domain) in one project. */
+export type StatisticsProjectDomainRow = {
+  projectId: string
+  domain: string
+  seconds: number
+}
+
 /** Tracked seconds on one project on one of the reader's days. */
 export type StatisticsDailyRow = {
   day: string

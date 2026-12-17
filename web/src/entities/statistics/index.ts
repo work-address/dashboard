@@ -10,6 +10,7 @@ export {
   statisticsPeriodOverviewQuery,
   statisticsPreviousOverviewQuery,
   statisticsProjectAppsQuery,
+  statisticsProjectDomainsQuery,
   statisticsTeamQuery,
   statisticsWeekDailyQuery,
   statisticsWeekOverviewQuery,
@@ -30,7 +31,9 @@ export type {
   StatisticsOverview,
   StatisticsPersonName,
   StatisticsProjectAppRow,
+  StatisticsProjectDomainRow,
   StatisticsQuery,
   StatisticsTeamRow,
   StatisticsTotalsRow,
 } from './types'
+export { websiteName } from './website-name'

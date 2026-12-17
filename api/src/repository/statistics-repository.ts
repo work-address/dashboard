@@ -66,7 +66,13 @@ export class StatisticsRepository {
       'usage',
       'usage.\"timeId\"=time.id',
     )
-    const dimensions: Record<string, string> = { app: 'usage.app' }
+    // Browser time is the same breakdown by website alone: only the rows a
+    // browser filled with a domain, across apps, per project.
+    const dimensions: Record<string, string> =
+      kind === 'domains'
+        ? { projectId: 'project.id', domain: 'usage.domain' }
+        : { app: 'usage.app' }
+    if (kind === 'domains') q.andWhere('usage.domain IS NOT NULL')
     if (kind === 'daily')
       dimensions.day =
         'TO_CHAR(time."fromAt" AT TIME ZONE :zone, \'YYYY-MM-DD\')'

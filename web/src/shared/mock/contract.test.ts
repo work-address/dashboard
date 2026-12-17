@@ -26,6 +26,12 @@ import type {
 const server = setupServer(...handlers)
 
 const HOUR = 3_600_000
+const CODE = { name: 'code', seconds: 60 }
+const CHROME = {
+  name: 'Google Chrome',
+  seconds: 120,
+  titles: [{ title: null, domain: 'github.com', seconds: 120 }],
+}
 
 const PEOPLE: Record<ContractPerson, string> = {
   owner: 'contract-owner',
@@ -146,8 +152,9 @@ const mock: ContractAdapter = {
       ...fields,
     })
     db.times = [
-      entry('draft', 1),
-      entry('old', 72),
+      // Browser time: two minutes of Chrome on github.com in each.
+      entry('draft', 1, { apps: [CODE, CHROME] }),
+      entry('old', 72, { apps: [CODE, CHROME] }),
       entry('loose', 100),
       entry('paid', 101, { isPaid: true }),
       entry('invoiced', 200, { invoiceId: 'invoice' }),

@@ -83,7 +83,8 @@ export class StatisticsController {
   @Post('/apps/:kind')
   @HttpCode(200)
   @OpenAPIExtended({
-    summary: 'App summary, daily, ranking, titles, workers or projects',
+    summary:
+      'App summary, daily, ranking, titles, workers, projects or domains',
     body: { schema: StatisticsQueryDto },
   })
   apps(

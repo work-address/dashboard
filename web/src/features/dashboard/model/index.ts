@@ -53,3 +53,9 @@ export {
   type DesktopSession,
   type SessionEntry,
 } from './desktop-session'
+export {
+  buildBrowserTime,
+  MAX_WEBSITES,
+  type BrowserTimeProject,
+  type BrowserTimeWebsite,
+} from './browser-time'

@@ -200,6 +200,84 @@ export class AppStatisticsTest extends AbstractDatabaseIntegration {
     }
     expect(denied).to.equal(true)
   }
+  @test() async browserTimeIsDomainsPerProjectForOwnersAndViewers() {
+    const owner = await this.userFixture.createPremiumUser()
+    const worker = await this.userFixture.createUser()
+    const colleague = await this.userFixture.createUser()
+    const viewer = await this.userFixture.createUser()
+    const project = await this.container
+      .get<ProjectFixture>('ProjectFixture')
+      .create(owner, EProjectState.ACTIVE)
+    Object.assign(project, {
+      workerAddresses: [worker.address, colleague.address],
+      viewerAddresses: [viewer.address],
+      trackProcesses: true,
+      trackBrowserDomains: true,
+    })
+    await this.conn.manager.save(project)
+    const manager = this.container.get<TimeManager>('TimeManager')
+    const [entry] = await runPromise(
+      manager.createOrUpdateMany(
+        [
+          {
+            ...this.payload(project.id),
+            apps: [
+              {
+                name: 'Google Chrome',
+                seconds: 360,
+                titles: [
+                  { title: null, domain: 'github.com', seconds: 240 },
+                  { title: null, domain: 'docs.github.com', seconds: 60 },
+                ],
+              },
+              { name: 'Code', seconds: 60 },
+            ],
+          } as TimeCreateDto,
+        ],
+        worker,
+      ),
+    )
+    expect(entry.error).to.equal(undefined)
+    const query = {
+      projectIds: [project.id],
+      from: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
+      to: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+      timeZone: 'UTC',
+    }
+    const statistics =
+      this.container.get<StatisticsManager>('StatisticsManager')
+    type Row = { projectId: string; domain: string; seconds: unknown }
+    const rows = async (user: typeof owner, extra = {}) =>
+      (
+        (await statistics.read('domains', { ...query, ...extra }, user)) as {
+          rows: Row[]
+        }
+      ).rows.map((row) => ({ ...row, seconds: Number(row.seconds) }))
+    const expected = [
+      { projectId: project.id, domain: 'github.com', seconds: 240 },
+      { projectId: project.id, domain: 'docs.github.com', seconds: 60 },
+    ]
+    // Unpublished, only its author sees it: not the owner, a viewer or a
+    // colleague on the same project.
+    expect(await rows(worker)).to.deep.equal(expected)
+    for (const reader of [owner, viewer, colleague])
+      expect(await rows(reader)).to.deep.equal([])
+    await this.conn
+      .getRepository(Time)
+      .update(entry.id!, { publishedAt: new Date() })
+    expect(await rows(owner)).to.deep.equal(expected)
+    // A viewer gets the project's totals by website, never by person.
+    expect(await rows(viewer)).to.deep.equal(expected)
+    // A colleague still sees only their own.
+    expect(await rows(colleague)).to.deep.equal([])
+    let refused = false
+    try {
+      await rows(viewer, { userIds: [worker.id] })
+    } catch (error) {
+      refused = error instanceof AccessException
+    }
+    expect(refused).to.equal(true)
+  }
   @test() async omittedProjectsMeanEveryVisibleProject() {
     const owner = await this.userFixture.createPremiumUser()
     const worker = await this.userFixture.createUser()

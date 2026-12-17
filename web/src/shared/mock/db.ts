@@ -101,7 +101,12 @@ export type MockTime = {
   /** Index into the drawn screenshots; null for none. */
   screenshot: number | null
   appsStatus: 'ok' | 'off' | 'unsupported' | null
-  apps: { name: string; seconds: number }[]
+  apps: {
+    name: string
+    seconds: number
+    /** Browser time: a browser's seconds split by website, as the API keeps it. */
+    titles?: { title: null; domain: string; seconds: number }[]
+  }[]
   source: 'desktop' | 'mobile' | 'manual' | 'web'
   /** Null on all but phone entries; `ok` when `locations` holds the trail. */
   locationStatus: string | null
@@ -603,7 +608,7 @@ function makeProjects(
       trackProcesses: i % 4 !== 3,
       trackAgents: i % 3 !== 1 || i === 0,
       trackWindowTitles: false,
-      trackBrowserDomains: false,
+      trackBrowserDomains: i % 4 === 0,
       allowManualTime: i % 2 === 0,
       allowMobileTime: i % 3 === 0,
       trackLocation: i % 3 === 0,
@@ -697,7 +702,10 @@ function makeEntry(
         ? f.number.int({ min: 0, max: DEMO_SCREENSHOT_COUNT - 1 })
         : null,
     appsStatus: recorded ? (tracksApps ? 'ok' : 'off') : null,
-    apps: tracksApps && active ? splitApps(f, active * 60) : [],
+    apps:
+      tracksApps && active
+        ? withDomains(project, from, splitApps(f, active * 60))
+        : [],
     source,
     locationStatus: null,
     locations: [],
@@ -762,6 +770,49 @@ function walk(userId: string, from: number): MockLocation[] {
       longitude: home.longitude + 0.009 * Math.cos(minute / 31),
       accuracy: 5 + (minute % 6) * 6,
       mock: minute % 211 === 0,
+    }
+  })
+}
+
+/** Websites the demo's Chrome shows, picked without a draw. */
+const SITES = [
+  'github.com',
+  'docs.google.com',
+  'stackoverflow.com',
+  'linear.app',
+  'figma.com',
+  'developer.mozilla.org',
+]
+
+/**
+ * Chrome's time split between two websites when the project records browser
+ * domains. Chosen from the slot's start rather than drawn, so the seeded world
+ * does not shift around it.
+ */
+function withDomains(
+  project: MockProject,
+  from: number,
+  apps: MockTime['apps'],
+): MockTime['apps'] {
+  if (!project.trackBrowserDomains) {
+    return apps
+  }
+  const slot = Math.floor(from / SLOT_MS)
+  return apps.map((app) => {
+    if (app.name !== 'Chrome') {
+      return app
+    }
+    const first = Math.round((app.seconds * 2) / 3)
+    return {
+      ...app,
+      titles: [
+        { title: null, domain: SITES[slot % SITES.length], seconds: first },
+        {
+          title: null,
+          domain: SITES[(slot + 2) % SITES.length],
+          seconds: app.seconds - first,
+        },
+      ].filter((title) => title.seconds > 0),
     }
   })
 }

@@ -18,6 +18,7 @@ import {
 } from '@work-address/api-contract'
 
 import { getDataSource } from '@/connector/data-source'
+import { AppUsage } from '@/entity/app-usage'
 import { Project } from '@/entity/project'
 import { SummaryMailSent } from '@/entity/summary-mail-sent'
 import { TimeAgent } from '@/entity/time-agent'
@@ -166,6 +167,18 @@ export class ApiContractTest
 
     const draft = await entry(project, 1, 'draft')
     const old = await entry(project, 72, 'old')
+    // Browser time: two minutes of Chrome on github.com in each.
+    for (const time of [draft, old])
+      await getDataSource()
+        .getRepository(AppUsage)
+        .insert({
+          time: { id: time.id },
+          identity: randomUUID(),
+          app: 'Google Chrome',
+          title: null,
+          domain: 'github.com',
+          seconds: 120,
+        })
     const loose = await entry(project, 100, 'loose')
     const paid = await entry(project, 101, 'paid')
     paid.isPaid = true

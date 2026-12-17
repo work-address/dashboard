@@ -31,7 +31,14 @@ import { KeptHistory } from '@/service/kept-history'
 import { ProjectAccess } from '@/service/project-access'
 import { ProjectTotals } from '@/service/project-totals'
 
-const APP_KINDS = ['daily', 'ranking', 'titles', 'workers', 'projects']
+const APP_KINDS = [
+  'daily',
+  'ranking',
+  'titles',
+  'workers',
+  'projects',
+  'domains',
+]
 
 @injectable()
 export class StatisticsManager {

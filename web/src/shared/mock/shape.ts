@@ -215,7 +215,7 @@ export const shapeTime = (
     processes: [] as unknown[],
     appsReason: null,
     appsTruncated: false,
-    apps: time.apps.map((app) => ({ ...app, titles: [] })),
+    apps: time.apps.map((app) => ({ ...app, titles: app.titles ?? [] })),
   }
   if (hasDetail(time, project, meId, now)) {
     return base
