@@ -331,8 +331,9 @@ focus, semantic headings, and the application's existing focus management.
 - Header: context/title/description left, project/people/period filters top right.
 - Summary: one full-width white strip; real period totals and authorized details.
 - Desktop grid: 12 columns. Time by project spans 7 and Insights spans 5.
-- Projects spans 6 beside App usage at 6. Count and Create project share its
-  header; the toolbar below keeps status filters, search and sorting.
+- Projects spans 6 beside a column of 6 holding App usage over Browser time.
+  Count and Create project share its header; the toolbar below keeps status
+  filters, search and sorting.
 - Agents and Recent prompts each span 6. Team and screenshots use full rows.
 - Below `xl`, sections become one column; below `md`, table rows become readable
   stacked groups with all authorized figures retained.
