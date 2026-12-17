@@ -49,8 +49,12 @@ One record of a worker's time on a project, for a ten-minute slice.
 _Avoid_: Timelog, time row
 
 **Detail**:
-What an entry holds beyond its time: screenshot, apps, titles, input counts and note, and, on phone time, location.
+What an entry holds beyond its time: screenshot, apps, titles, browser domains, input counts and note, and, on phone time, location.
 _Avoid_: Evidence, activity data
+
+**Browser time**:
+The time on each website (a hostname) in a period, per project: the part of entries' app detail that Google Chrome, with the Work Address extension, recorded with a domain. A view of the detail; it never adds time.
+_Avoid_: Web activity, sites, URLs
 
 **Published**:
 Of an entry: its detail has reached the owner, because its author released it, an invoice billed it, or the review window ended.

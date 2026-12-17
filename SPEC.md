@@ -152,6 +152,14 @@ manual time. A run's tool durations can overlap, because an
 agent can call tools in parallel, so they are shown per tool and as counts and
 never summed into a time total.
 
+**Browser time is the domain breakdown, by website.** It is the seconds of an
+entry's usage rows that carry a browser domain, grouped by project and
+website, across apps; it divides the browser's share and never adds time. A
+domain is a hostname only. The API keeps one on any app's usage row when the
+project records browser domains; the desktop tracker fills it only for Google
+Chrome with the Work Address extension (see `docs/browser-time.md` in the home
+repo).
+
 **A span counts entries and runs differently, on purpose.** An entry belongs,
 whole, to the span its start falls in, so totals always match the entries. A
 run counts if it overlaps the span and is cut to it, because a run can cross
@@ -320,7 +328,7 @@ its points.
 | Project time | **every worker** | **own only** | **project total, no split by person** |
 | Who is tracking now | **every worker** | **own only** | **no** |
 | The rate, money, paid and unpaid time | **every worker** | **own only** | **no** |
-| Screenshots, apps, window titles, domains, idle and the day timeline | **every worker, after review** | **own only** | **project totals by app name** |
+| Screenshots, apps, window titles, domains, idle and the day timeline | **every worker, after review** | **own only** | **project totals by app name and by website** |
 | Where the phone was | **every worker, after review** | **own only** | **no** |
 | Time by the owner's categories and labels | **every worker, after review** | **own, and the published set** | **project totals by category, no labels** |
 | A person's own categories, labels and goals | **no** | **own only** | **no** |
@@ -338,7 +346,8 @@ reach them at all. Who is on the project is another matter: collaborators' names
 and emails stay visible to workers and viewers.
 
 **A viewer reads totals, not entries.** Viewers see project-wide time with no
-split by person, project totals by app name, and nothing per entry.
+split by person, project totals by app name and by website (browser time),
+and nothing per entry.
 
 **A figure a reader may not see is left out of the response,** not sent as null
 or zero. `ProjectTotals` answers which figures a reader may see for a project
@@ -354,8 +363,8 @@ invoice on the project; a worker's is their own. Hand-marked money is an estimat
 until it is invoiced: it moves with the rate, where an invoice's amount does not.
 
 **Detail waits for the worker's review.** An entry's screenshot, apps, titles,
-domains, timeline and note reach the owner, and its apps reach the viewers' project
-totals, only once its author publishes them or the project's review window has
+domains, timeline and note reach the owner, and its apps and domains reach the
+viewers' project totals, only once its author publishes them or the project's review window has
 passed — one to twenty-four
 hours, set by the owner. The time itself is visible at once, and creating an
 invoice publishes what it bills. The person recorded sees the record first.
@@ -370,7 +379,8 @@ more: an agent's runs show how a contractor works, not only what they charge.
 Project-wide agent totals are the owner's alone.
 
 **A viewer sees no invoices, no agents, no rate, no money or paid and unpaid time,
-and no detail beyond project totals by app name and by the owner's categories.**
+and no detail beyond project totals by app name, by website and by the owner's
+categories.**
 The role exists to watch progress, not money. The rate-privacy reason given above for workers applies to a viewer
 more strongly, not less: a viewer added to a project with several contributors
 would otherwise read every contributor's rate, and a viewer is typically

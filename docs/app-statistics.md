@@ -223,6 +223,7 @@ All routes are new contracts with the `/api` prefix. Each takes `{projectIds, fr
 | `POST /api/statistics/apps/titles` | For one app: titles and domains with seconds | Owner; worker for their own entries. Never viewers |
 | `POST /api/statistics/apps/workers` | Seconds per worker per app | Owner only |
 | `POST /api/statistics/apps/projects` | Top apps per project for the dashboard, in one request | Per project, as above |
+| `POST /api/statistics/apps/domains` | Browser time: seconds per project and website (domain), across apps | Owner, worker (own), viewer (project, never by person) |
 | `POST /api/statistics/agents/daily` | `daily`: assisted, autonomous and wait seconds per day, worker and agent (`day`, `userId`, `agentId`, `product`), an agent's overlapping runs merged as on invoice lines, so a product's or a day's figure is the sum of its rows; `runs`: run counts per product and status over the period; `runsDaily`: run counts per status on the day each run started, always by day. `agentIds` narrows all three; `bucket: 'hour'` cuts `daily` by the hour. No tokens yet | Owner: all. Worker: own. Never viewers |
 
 The agent runs table reuses the agent plan's `POST /api/agent-tracking/search`. `GET /api/project/:id/stats/:period` is removed with the cache.
